@@ -6425,6 +6425,12 @@ and (max-width:1024px){
     </div>
   </div>
 
+  <div class="admin-tools" style="margin:0 0 16px;">
+    <button class="admin-only modern-tool-btn btn-primary" type="button" onclick="window.location.href='import_excel_nilai.html'">
+      📥 Import Excel Nilai
+    </button>
+  </div>
+
   <!-- Tab utama -->
   <div class="nilai-tabs">
     <button class="nilai-tab active" data-nilai-tab="kelas">Tabel</button>
@@ -6452,10 +6458,12 @@ and (max-width:1024px){
       </div>
       <!-- Tambahan -->
       <div class="nilai-filter-group">
-        <label for="nilaiSearchSemester">Semester:</label>
-        <select id="nilaiSearchSemester" class="modern-select">
-          <option value="semua">Semua</option>
+        <label id="nilaiSearchSemesterLabel" for="nilaiSearchSemester">Semester Tampilan:</label>
+        <select id="nilaiSearchSemester" class="modern-select" disabled>
+          <option value="1">Semester 1</option>
+          <option value="2">Semester 2</option>
         </select>
+        <small id="nilaiDisplaySettingStatus" hidden style="font-size:12px;color:#6b7280;">Memuat pengaturan semester...</small>
       </div>
       <div class="nilai-filter-group">
         <label for="nilaiSearchTahun">Tahun Ajaran:</label>
@@ -6499,9 +6507,10 @@ and (max-width:1024px){
     <!-- Tambahan filter grafik -->
     <div class="nilai-filter-row">
       <div class="nilai-filter-group">
-        <label for="nilaiGraphSemester">Semester:</label>
-        <select id="nilaiGraphSemester" class="modern-select">
-          <option value="semua">Semua</option>
+        <label id="nilaiGraphSemesterLabel" for="nilaiGraphSemester">Semester Tampilan:</label>
+        <select id="nilaiGraphSemester" class="modern-select" disabled>
+          <option value="1">Semester 1</option>
+          <option value="2">Semester 2</option>
         </select>
       </div>
       <div class="nilai-filter-group">
@@ -7428,7 +7437,6 @@ async function loadInitialData() {
           Kelas_ngaji
         )
       `)
-      
 
     if (santriError) throw santriError;
 
@@ -7472,25 +7480,11 @@ async function loadInitialData() {
 }
 
 
-function sortByKelasOrder(list, order) {
-  return [...list].sort((a, b) => {
-    const ia = order.indexOf(a);
-    const ib = order.indexOf(b);
-
-    if (ia === -1 && ib === -1) return a.localeCompare(b);
-    if (ia === -1) return 1;
-    if (ib === -1) return -1;
-    return ia - ib;
-  });
-}
-
-
 function renderCheckboxFilters(data) {
-  const kelasSet = new Set();
+  const kelasCounts = getActiveKelasCounts(data);
   const unitSet  = new Set();
 
   data.forEach(s => {
-    if (s.Kelas) kelasSet.add(s.Kelas);
     if (s.Unit_Ndalem) unitSet.add(s.Unit_Ndalem);
   });
 
@@ -7509,13 +7503,9 @@ function renderCheckboxFilters(data) {
   kelasDiv.innerHTML = "";
   unitDiv.innerHTML  = "";
 
-  // ==== KELAS (URUT KHUSUS) ====
-  const kelasList = sortByKelasOrder(
-    [...kelasSet],
-    kelasOrder
-  );
-
-  kelasList.forEach(k => {
+  // ==== KELAS AKTIF (JUMLAH HANYA UNTUK URUTAN) ====
+  kelasCounts.forEach(({ nama }) => {
+    const k = nama;
     const checked = checkedKelas.includes(k) ? 'checked' : '';
     kelasDiv.innerHTML += `
       <label>
@@ -7538,6 +7528,23 @@ function renderCheckboxFilters(data) {
   
   // ✅ SET TOTAL COUNT AWAL SETELAH RENDER CHECKBOX
   updateSantriTotalCount(allSantriData);
+}
+
+function getActiveKelasCounts(data = allSantriData) {
+  const counts = new Map();
+  (data || []).forEach(s => {
+    const nama = String(s.Kelas || '').trim();
+    if (String(s.Status || '').toLowerCase() !== 'aktif' || !nama) return;
+    counts.set(nama, (counts.get(nama) || 0) + 1);
+  });
+  const orderIndex = new Map(kelasOrder.map((nama, index) => [nama, index]));
+  return Array.from(counts, ([nama, count]) => ({ nama, count }))
+    .sort((a, b) => {
+      const aOrder = orderIndex.has(a.nama) ? orderIndex.get(a.nama) : Number.MAX_SAFE_INTEGER;
+      const bOrder = orderIndex.has(b.nama) ? orderIndex.get(b.nama) : Number.MAX_SAFE_INTEGER;
+      return aOrder - bOrder ||
+        a.nama.localeCompare(b.nama, 'id', { numeric: true, sensitivity: 'base' });
+    });
 }
 
 
@@ -8366,21 +8373,14 @@ function populateAbsensiDropdowns() {
   if (!kelasDropdown || !unitDropdown || !bulanDropdown) return;
 
   // =================== KELAS ===================
-  const kelasSet = new Set();
-  (allSantriData || []).forEach(s => { if (s.Kelas) kelasSet.add(s.Kelas); });
-  const sortedKelas = Array.from(kelasSet).sort((a, b) => {
-    const ia = kelasOrder.indexOf(a);
-    const ib = kelasOrder.indexOf(b);
-    return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
-  });
+  const sortedKelas = getActiveKelasCounts();
 
   const prevKelas = kelasDropdown.value || 'semua';
   kelasDropdown.innerHTML = '<option value="semua">Semua Kelas</option>';
-  sortedKelas.forEach(k => {
-    const count = allSantriData.filter(s => s.Kelas === k).length;
+  sortedKelas.forEach(({ nama }) => {
     const opt = document.createElement('option');
-    opt.value = k;
-    opt.textContent = `${k} (${count})`;
+    opt.value = nama;
+    opt.textContent = nama;
     kelasDropdown.appendChild(opt);
   });
   if (Array.from(kelasDropdown.options).some(o => o.value === prevKelas)) {
@@ -10833,10 +10833,10 @@ function initNilaiFilters() {
   const unitSelect  = document.getElementById('nilaiSearchUnit');
   const namaInput   = document.getElementById('nilaiSearchNama');
 
-  // Kelas: gunakan kelasOrder jika ada, fallback ambil unique dari master
-  kelasSelect.innerHTML = '<option value="semua">Semua Kelas</option>' +
-    (Array.isArray(kelasOrder) ? kelasOrder.map(k => `<option value="${k}">${k}</option>`).join('') :
-      Array.from(new Set((allSantriData||[]).map(s=>s.Kelas).filter(Boolean))).map(k=>`<option value="${k}">${k}</option>`).join(''));
+  kelasSelect.innerHTML = '<option value="semua">Semua Kelas</option>';
+  getActiveKelasCounts().forEach(({ nama }) => {
+    kelasSelect.add(new Option(nama, nama));
+  });
 
   // Unit: dari master santri aktif
   const units = Array.from(new Set((allSantriData || [])
@@ -10924,6 +10924,12 @@ function normStambuk(x) {
 
 // Agregat dan pilihan periode diambil ringkas lewat RPC; detail hanya untuk halaman aktif.
 let nilaiPeriodOptions = null;
+let nilaiDisplaySemester = "1";
+let nilaiDefaultSemester = "1";
+let nilaiDisplaySemesterOverridden = false;
+let nilaiDisplaySettingsLoaded = false;
+let nilaiDisplaySettingsPromise = null;
+let nilaiDisplaySettingsChannel = null;
 const nilaiAggregateCache = new Map();
 const NILAI_AGG_CACHE_LIMIT = 6;
 let nilaiInitPromise = null;
@@ -10989,14 +10995,207 @@ async function fetchAllRows(table, columns = '*', pageSize = 1000) {
   return all;
 }
 
+function updateNilaiDisplaySettingsStatus(message, state = "info") {
+  const status = document.getElementById("nilaiDisplaySettingStatus");
+  if (!status) return;
+  status.textContent = message;
+  status.style.color = state === "error" ? "#b91c1c" :
+    state === "success" ? "#15803d" : "#6b7280";
+}
+
+function syncNilaiSemesterSelectors(semester) {
+  ["nilaiSearchSemester", "nilaiGraphSemester"].forEach(id => {
+    const selector = document.getElementById(id);
+    if (selector) selector.value = semester;
+  });
+}
+
+function renderActiveNilaiChartIfVisible() {
+  if (!document.getElementById("nilai-tab-grafik")?.classList.contains("active")) return;
+  const mode = document.querySelector(".nilai-graph-tab.active")?.dataset.graph || "kelas";
+  renderNilaiChart(mode);
+}
+
+function handleNilaiSemesterChange(event) {
+  const nextSemester = String(event.currentTarget?.value || "");
+  if (!["1", "2"].includes(nextSemester)) {
+    syncNilaiSemesterSelectors(nilaiDisplaySemester);
+    updateNilaiDisplaySettingsStatus("Pilih Semester 1 atau Semester 2.", "error");
+    return;
+  }
+
+  syncNilaiSemesterSelectors(nextSemester);
+  if (localStorage.getItem("userRole") === "admin") {
+    saveNilaiDisplaySemester(nextSemester);
+    return;
+  }
+
+  nilaiDisplaySemester = nextSemester;
+  nilaiDisplaySemesterOverridden = nextSemester !== nilaiDefaultSemester;
+  updateNilaiDisplaySettingsStatus(
+    `Semester ${nextSemester} dipilih.`,
+    "success"
+  );
+  loadNilaiData(1);
+  renderActiveNilaiChartIfVisible();
+}
+
+function subscribeNilaiDisplaySettings() {
+  if (nilaiDisplaySettingsChannel) return;
+  nilaiDisplaySettingsChannel = supabaseClient
+    .channel("nilai-display-settings-global")
+    .on("postgres_changes", {
+      event: "UPDATE",
+      schema: "public",
+      table: "nilai_display_settings",
+      filter: "id=eq.1"
+    }, payload => {
+      const semester = String(payload.new?.semester ?? "");
+      if (!["1", "2"].includes(semester) || semester === nilaiDefaultSemester) return;
+      nilaiDefaultSemester = semester;
+      if (nilaiDisplaySemester !== semester && nilaiDisplaySemesterOverridden) {
+        updateNilaiDisplaySettingsStatus(
+          `Tampilan tetap menggunakan Semester ${nilaiDisplaySemester}.`,
+          "info"
+        );
+        return;
+      }
+
+      nilaiDisplaySemester = semester;
+      nilaiDisplaySemesterOverridden = false;
+      syncNilaiSemesterSelectors(semester);
+      updateNilaiDisplaySettingsStatus(
+        `Tampilan semester diperbarui ke Semester ${semester}.`,
+        "success"
+      );
+      loadNilaiData(1);
+      renderActiveNilaiChartIfVisible();
+    })
+    .subscribe(status => {
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        console.warn("Realtime pengaturan semester tidak tersedia; tampilan akan diperbarui saat data dimuat ulang.");
+      }
+    });
+}
+
+async function loadNilaiDisplaySettings() {
+  if (nilaiDisplaySettingsLoaded) return;
+  if (!nilaiDisplaySettingsPromise) {
+    nilaiDisplaySettingsPromise = (async () => {
+      const { data, error } = await supabaseClient
+        .from("nilai_display_settings")
+        .select("semester")
+        .eq("id", 1)
+        .single();
+      if (error) {
+        throw new Error(
+          `Pengaturan global belum dapat dibaca. Jalankan migrasi nilai_display_settings di Supabase. ${error.message}`
+        );
+      }
+
+      const semester = String(data?.semester ?? "");
+      if (!["1", "2"].includes(semester)) {
+        throw new Error("Pengaturan semester tampilan belum tersedia atau nilainya tidak valid.");
+      }
+
+      nilaiDefaultSemester = semester;
+      nilaiDisplaySemester = semester;
+      nilaiDisplaySemesterOverridden = false;
+      nilaiDisplaySettingsLoaded = true;
+      const selector = document.getElementById("nilaiSearchSemester");
+      const graphSelector = document.getElementById("nilaiGraphSemester");
+      syncNilaiSemesterSelectors(semester);
+      if (selector) selector.disabled = false;
+      if (graphSelector) graphSelector.disabled = false;
+      updateNilaiDisplaySettingsStatus(
+        localStorage.getItem("userRole") === "admin"
+          ? `Semester ${semester} adalah default untuk semua pengguna.`
+          : "",
+        "success"
+      );
+      subscribeNilaiDisplaySettings();
+    })();
+  }
+
+  try {
+    await nilaiDisplaySettingsPromise;
+  } catch (error) {
+    nilaiDisplaySettingsPromise = null;
+    throw new Error(`Gagal memuat pengaturan semester tampilan: ${error.message}`);
+  }
+}
+
+async function saveNilaiDisplaySemester(nextSemester) {
+  const selectors = [
+    document.getElementById("nilaiSearchSemester"),
+    document.getElementById("nilaiGraphSemester")
+  ].filter(Boolean);
+  const previousSemester = nilaiDisplaySemester;
+  nextSemester = String(nextSemester || "");
+  if (localStorage.getItem("userRole") !== "admin") {
+    syncNilaiSemesterSelectors(previousSemester);
+    return;
+  }
+  if (!["1", "2"].includes(nextSemester)) {
+    syncNilaiSemesterSelectors(previousSemester);
+    updateNilaiDisplaySettingsStatus("Pilih Semester 1 atau Semester 2.", "error");
+    return;
+  }
+  if (nextSemester === nilaiDefaultSemester) return;
+
+  selectors.forEach(selector => { selector.disabled = true; });
+  updateNilaiDisplaySettingsStatus("Menyimpan semester default untuk semua pengguna...");
+  try {
+    const { data: { user } = {}, error: userError } = await supabaseClient.auth.getUser();
+    if (userError) throw userError;
+    if (!user?.id) throw new Error("Sesi admin tidak tersedia. Silakan masuk kembali.");
+
+    const { data, error } = await supabaseClient
+      .from("nilai_display_settings")
+      .update({
+        semester: Number(nextSemester),
+        updated_at: new Date().toISOString(),
+        updated_by: user.id
+      })
+      .eq("id", 1)
+      .select("semester")
+      .single();
+    if (error) throw error;
+    if (String(data?.semester) !== nextSemester) {
+      throw new Error("Semester yang tersimpan tidak sesuai dengan pilihan.");
+    }
+
+    nilaiDefaultSemester = nextSemester;
+    nilaiDisplaySemester = nextSemester;
+    nilaiDisplaySemesterOverridden = false;
+    nilaiDisplaySettingsLoaded = true;
+    nilaiDisplaySettingsPromise = Promise.resolve();
+    syncNilaiSemesterSelectors(nextSemester);
+    updateNilaiDisplaySettingsStatus(
+      `Semester ${nextSemester} disimpan sebagai default untuk semua pengguna.`,
+      "success"
+    );
+    await loadNilaiData(1);
+    renderActiveNilaiChartIfVisible();
+  } catch (error) {
+    console.error("Gagal menyimpan tampilan semester:", error);
+    nilaiDisplaySemester = previousSemester;
+    syncNilaiSemesterSelectors(previousSemester);
+    updateNilaiDisplaySettingsStatus(`Gagal menyimpan semester tampilan: ${error.message}`, "error");
+  } finally {
+    selectors.forEach(selector => { selector.disabled = !nilaiDisplaySettingsLoaded; });
+  }
+}
+
 async function loadNilaiData(page = 1) {
   showLoading(true);
   try {
+    await loadNilaiDisplaySettings();
     // ambil filter dari UI
     const keyword   = (document.getElementById('nilaiSearchNama')?.value || '').trim();
     const kelas     = document.getElementById('nilaiSearchKelas')?.value || 'semua';
     const unit      = document.getElementById('nilaiSearchUnit')?.value || 'semua';
-    const semFilter = document.getElementById("nilaiSearchSemester")?.value || "semua";
+    const semFilter = nilaiDisplaySemester;
     let thFilter  = document.getElementById("nilaiSearchTahun")?.value || "semua";
     const gunakanTahunBerjalan = !nilaiPeriodOptions && thFilter === "semua" && !window._nilaiTahunDefaultSet;
     if (gunakanTahunBerjalan) thFilter = getCurrentAcademicYear();
@@ -11383,7 +11582,7 @@ function renderNilaiPagination(page, totalPages) {
 
 document.addEventListener("DOMContentLoaded", () => {
   // listener filter nilai
-  ["nilaiSearchNama", "nilaiSearchKelas", "nilaiSearchUnit", "nilaiSearchSemester", "nilaiSearchTahun"]
+  ["nilaiSearchNama", "nilaiSearchKelas", "nilaiSearchUnit", "nilaiSearchTahun"]
     .forEach(id => {
       const el = document.getElementById(id);
       if (el) {
@@ -11393,6 +11592,30 @@ document.addEventListener("DOMContentLoaded", () => {
         });
       }
     });
+
+  const nilaiSemesterSelect = document.getElementById("nilaiSearchSemester");
+  const nilaiSemesterLabel = document.getElementById("nilaiSearchSemesterLabel");
+  const nilaiGraphSemesterLabel = document.getElementById("nilaiGraphSemesterLabel");
+  const nilaiGraphSemesterSelect = document.getElementById("nilaiGraphSemester");
+  const nilaiDisplaySettingStatus = document.getElementById("nilaiDisplaySettingStatus");
+  const isAdmin = localStorage.getItem("userRole") === "admin";
+  const semesterLabel = isAdmin
+    ? "Atur Semester Default untuk Semua Pengguna:"
+    : "Semester Tampilan:";
+  if (nilaiSemesterLabel) {
+    nilaiSemesterLabel.textContent = semesterLabel;
+  }
+  if (nilaiGraphSemesterLabel) {
+    nilaiGraphSemesterLabel.textContent = semesterLabel;
+  }
+  if (nilaiDisplaySettingStatus) {
+    nilaiDisplaySettingStatus.hidden = !isAdmin;
+  }
+  [nilaiSemesterSelect, nilaiGraphSemesterSelect].filter(Boolean).forEach(selector => {
+    selector.disabled = !nilaiDisplaySettingsLoaded;
+    selector.value = nilaiDisplaySemester;
+    selector.addEventListener("change", handleNilaiSemesterChange);
+  });
 
   const sortTop = document.getElementById("nilaiSortTop");
   const sortBottom = document.getElementById("nilaiSortBottom");
@@ -11427,7 +11650,7 @@ async function renderNilaiChart(mode = 'kelas') {
   }
 
   // 🔹 Ambil filter grafik
-  const sem = document.getElementById("nilaiGraphSemester")?.value || "semua";
+  const sem = nilaiDisplaySemester;
   const th  = document.getElementById("nilaiGraphTahun")?.value || "semua";
 
   // aturan ceklis sama seperti tab Tabel: Teratas aktif hanya bila Terendah lepas
@@ -11714,17 +11937,14 @@ function getAcademicYearStart(value) {
 }
 
 function initSemesterTahunDropdowns() {
-  const semesterSet = new Set();
   const tahunSet = new Set();
 
   if (nilaiPeriodOptions) {
-    nilaiPeriodOptions.semesters.forEach(semester => semesterSet.add(semester));
     nilaiPeriodOptions.years.forEach(year => tahunSet.add(year));
   } else {
     for (const k of Object.keys(nilaiDropdownDict || {})) {
       const rows = nilaiDropdownDict[k] || [];
       rows.forEach(r => {
-        if (r.semester !== undefined && r.semester !== null && r.semester !== '') semesterSet.add(r.semester);
         if (r.tahun_ajaran !== undefined && r.tahun_ajaran !== null && r.tahun_ajaran !== '') tahunSet.add(String(r.tahun_ajaran));
       });
     }
@@ -11764,8 +11984,12 @@ function initSemesterTahunDropdowns() {
     else sel.value = defaultLabel;
   };
 
-  fillSelectPreserve('nilaiSearchSemester', Array.from(semesterSet));
-  fillSelectPreserve('nilaiGraphSemester', Array.from(semesterSet));
+  const nilaiSemesterSelect = document.getElementById('nilaiSearchSemester');
+  if (nilaiSemesterSelect) nilaiSemesterSelect.value = nilaiDisplaySemester;
+  const nilaiGraphSemesterSelect = document.getElementById('nilaiGraphSemester');
+  if (nilaiGraphSemesterSelect) {
+    nilaiGraphSemesterSelect.value = nilaiDisplaySemester;
+  }
   fillSelectPreserve('nilaiSearchTahun', Array.from(tahunSet), 'semua', currentAcademicYear);
   fillSelectPreserve('nilaiGraphTahun', Array.from(tahunSet), 'semua', currentAcademicYear);
 
@@ -11775,10 +11999,6 @@ function initSemesterTahunDropdowns() {
 
   if (!window._nilaiSemesterTahunBound) {
     window._nilaiSemesterTahunBound = true;
-    document.getElementById('nilaiGraphSemester')?.addEventListener('change', () => {
-      const active = document.querySelector('.nilai-graph-tab.active')?.dataset.graph || 'kelas';
-      renderNilaiChart(active);
-    });
     document.getElementById('nilaiGraphTahun')?.addEventListener('change', () => {
       const active = document.querySelector('.nilai-graph-tab.active')?.dataset.graph || 'kelas';
       renderNilaiChart(active);
@@ -12819,13 +13039,12 @@ async function loadGuru() {
     await saveToDB('data_guru', data);
 
     // isi dropdown kelas unik
-    const kelasSet = [...new Set(allGuruData.map(g => g.Kelas).filter(Boolean))];
     const kelasSelect = document.getElementById('guruFilterKelas');
     kelasSelect.innerHTML = '<option value="">Semua</option>';
-    kelasSet.forEach(k => {
+    getActiveKelasCounts().forEach(({ nama }) => {
       const opt = document.createElement('option');
-      opt.value = k;
-      opt.textContent = k;
+      opt.value = nama;
+      opt.textContent = nama;
       kelasSelect.appendChild(opt);
     });
 
@@ -12838,13 +13057,12 @@ async function loadGuru() {
       allGuruData = cached;
 
       // isi dropdown kelas unik dari cache
-      const kelasSet = [...new Set(allGuruData.map(g => g.Kelas).filter(Boolean))];
       const kelasSelect = document.getElementById('guruFilterKelas');
       kelasSelect.innerHTML = '<option value="">Semua</option>';
-      kelasSet.forEach(k => {
+      getActiveKelasCounts().forEach(({ nama }) => {
         const opt = document.createElement('option');
-        opt.value = k;
-        opt.textContent = k;
+        opt.value = nama;
+        opt.textContent = nama;
         kelasSelect.appendChild(opt);
       });
 
@@ -13341,7 +13559,7 @@ async function buildNilaiExportContent(ext = "html") {
   // ambil filter
   let sem, th, unit, kelas, jenisGrafik;
   if (isGrafik) {
-    sem = document.getElementById("nilaiGraphSemester")?.value;
+    sem = nilaiDisplaySemester;
     th  = document.getElementById("nilaiGraphTahun")?.value;
     unit = ""; kelas = "";
     const activeGraphTab = document.querySelector(".nilai-graph-tab.active");
@@ -13739,7 +13957,7 @@ async function downloadAllNilaiChartsPDF(button) {
   }
 
   const activeMode = document.querySelector(".nilai-graph-tab.active")?.dataset.graph || "kelas";
-  const sem = document.getElementById("nilaiGraphSemester")?.value || "semua";
+  const sem = nilaiDisplaySemester;
   const tahun = document.getElementById("nilaiGraphTahun")?.value || "semua";
   const urutan = document.getElementById("nilaiGraphSortTop")?.checked &&
     !document.getElementById("nilaiGraphSortBottom")?.checked ? "top" : "bottom";
@@ -15607,7 +15825,6 @@ function loadKelasOptions(selected = "") {
   def.textContent = "-- Pilih Kelas --";
   kelasSelect.appendChild(def);
 
-  // isi dari kelasOrder
   kelasOrder.forEach(k => {
     const o = document.createElement("option");
     o.value = k;
@@ -15616,11 +15833,10 @@ function loadKelasOptions(selected = "") {
     kelasSelect.appendChild(o);
   });
 
-  // fallback kalau data lama tidak ada di kelasOrder
   if (selected && !kelasOrder.includes(selected)) {
     const extra = document.createElement("option");
     extra.value = selected;
-    extra.textContent = selected + " (lama)";
+    extra.textContent = `${selected} (lama)`;
     extra.selected = true;
     kelasSelect.appendChild(extra);
   }

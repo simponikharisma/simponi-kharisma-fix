@@ -6751,21 +6751,23 @@ document.addEventListener("click", (e) => {
 
 // ==================== LAPORAN SOROGAN ====================
 
-// urutan kelas tetap
+// Urutan kelas untuk filter
 const kelasOrder = [
-  'VI Ibtidaiyah', 'V Ibtidaiyah', 'VI Ibtidaiyah',
+  'V Ibtidaiyah', 'VI Ibtidaiyah',
   'I Tsanawiyah', 'II Tsanawiyah', 'III Tsanawiyah',
   'I Aliyah', 'II Aliyah', 'III Aliyah',
-  "I-II Ma'had Aly", "III-IV Ma'had Aly", "V-VI Ma'had Aly", "I'dadiyah I", "I'dadiyah II", "I'dadiyah III"
+  "I-II Ma'had Aly", "III-IV Ma'had Aly", "V-VI Ma'had Aly",
+  "I'dadiyah I", "I'dadiyah II", "I'dadiyah III", "Kelas Khusus"
 ];
+
+let laporanKelasAktifCounts = new Map();
 
 async function loadChecklistFilters() {
   const [santriRes, kitabRes] = await Promise.all([
     client
       .from("santri_kharisma")
       .select("Kelas, Kelas_id, Unit_Ndalem, Status, nadhom_kelas(nama_kelas)")
-      .eq("Status", "aktif")
-      .not("Unit_Ndalem", "is", null),
+      .eq("Status", "aktif"),
 
     client
       .from("nadhom_kelas_kitab")
@@ -6778,17 +6780,22 @@ async function loadChecklistFilters() {
   const data = santriRes.data || [];
 
   // prefer explicit `Kelas` text; fallback to joined `nadhom_kelas.nama_kelas` when present
-  const kelasUnik = [...new Set(
-    data.map(d => (d.Kelas && d.Kelas.toString().trim()) || (d.nadhom_kelas && d.nadhom_kelas.nama_kelas && d.nadhom_kelas.nama_kelas.toString().trim()))
-      .filter(k => k)
-  )].sort((a, b) => {
-    const ia = kelasOrder.indexOf(a);
-    const ib = kelasOrder.indexOf(b);
-    if (ia !== -1 || ib !== -1) return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
-    return a.localeCompare(b, 'id', { numeric: true });
+  laporanKelasAktifCounts = new Map();
+  data.forEach(d => {
+    const namaKelas = (d.Kelas && d.Kelas.toString().trim()) ||
+      (d.nadhom_kelas && d.nadhom_kelas.nama_kelas && d.nadhom_kelas.nama_kelas.toString().trim());
+    if (!namaKelas) return;
+    laporanKelasAktifCounts.set(namaKelas, (laporanKelasAktifCounts.get(namaKelas) || 0) + 1);
+  });
+  const kelasOrderIndex = new Map(kelasOrder.map((nama, index) => [nama, index]));
+  const kelasUnik = Array.from(laporanKelasAktifCounts.keys()).sort((a, b) => {
+    const aOrder = kelasOrderIndex.has(a) ? kelasOrderIndex.get(a) : Number.MAX_SAFE_INTEGER;
+    const bOrder = kelasOrderIndex.has(b) ? kelasOrderIndex.get(b) : Number.MAX_SAFE_INTEGER;
+    return aOrder - bOrder ||
+      a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' });
   });
 
-  const unitUnik = [...new Set(data.map(d => d.Unit_Ndalem))].sort();
+  const unitUnik = [...new Set(data.map(d => d.Unit_Ndalem).filter(Boolean))].sort();
 
   // extract nama kitab dari relasi
   const kitabUnik = [...new Set((kitabRes.data || [])
@@ -6915,9 +6922,17 @@ function updateKelasByShift(shift) {
   let targetKelas = [];
   if (shift === "pagi") targetKelas = [...kelasPagi];
   else if (shift === "malam") targetKelas = [...kelasMalam];
-  else targetKelas = [...kelasPagi, ...kelasMalam];
+  else targetKelas = [...laporanKelasAktifCounts.keys()];
 
-  targetKelas = [...new Set(targetKelas)];
+  const kelasOrderIndex = new Map(kelasOrder.map((kelas, index) => [kelas, index]));
+  targetKelas = [...new Set(targetKelas)]
+    .filter(kelas => laporanKelasAktifCounts.has(kelas))
+    .sort((a, b) => {
+      const aOrder = kelasOrderIndex.has(a) ? kelasOrderIndex.get(a) : Number.MAX_SAFE_INTEGER;
+      const bOrder = kelasOrderIndex.has(b) ? kelasOrderIndex.get(b) : Number.MAX_SAFE_INTEGER;
+      return aOrder - bOrder ||
+        a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' });
+    });
   renderChecklist("kelasChecklist", targetKelas, "kelas");
 
   requestAnimationFrame(() => {

@@ -1013,6 +1013,13 @@ let currentKelasUbq = null;
 let rekapTabAktif = 'summary';
 const PAGE_SIZE = 10;
 let tallySalahBaca = 0;
+const KELAS_ORDER = [
+  'V Ibtidaiyah', 'VI Ibtidaiyah',
+  'I Tsanawiyah', 'II Tsanawiyah', 'III Tsanawiyah',
+  'I Aliyah', 'II Aliyah', 'III Aliyah',
+  "I-II Ma'had Aly", "III-IV Ma'had Aly", "V-VI Ma'had Aly",
+  "I'dadiyah I", "I'dadiyah II", "I'dadiyah III", "Kelas Khusus"
+];
 
 function isAdmin() { return localStorage.getItem('userRole') === 'admin'; }
 function showToast(msg, isError = false) { const toast = document.createElement('div'); toast.className = 'toast-message' + (isError ? ' error' : ''); toast.textContent = msg; document.body.appendChild(toast); setTimeout(() => toast.classList.add('show'), 10); setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 300); }, 2500); }
@@ -1033,15 +1040,48 @@ function sortKelasArray(kelasArr) {
   });
 }
 
+function sortKelasByDefinedOrder(kelasArr) {
+  const orderIndex = new Map(KELAS_ORDER.map((nama, index) => [nama, index]));
+  return [...kelasArr].sort((a, b) => {
+    const aOrder = orderIndex.has(a) ? orderIndex.get(a) : Number.MAX_SAFE_INTEGER;
+    const bOrder = orderIndex.has(b) ? orderIndex.get(b) : Number.MAX_SAFE_INTEGER;
+    return aOrder - bOrder ||
+      String(a).localeCompare(String(b), 'id', { numeric: true, sensitivity: 'base' });
+  });
+}
+
+function getKelasAktifCountList() {
+  const counts = new Map();
+  allSantri.forEach(s => {
+    const namaKelas = String(s.Kelas || '').trim();
+    if (!namaKelas) return;
+    counts.set(namaKelas, (counts.get(namaKelas) || 0) + 1);
+  });
+  const orderIndex = new Map(KELAS_ORDER.map((nama, index) => [nama, index]));
+  return Array.from(counts, ([nama, count]) => ({ nama, count }))
+    .sort((a, b) => {
+      const aOrder = orderIndex.has(a.nama) ? orderIndex.get(a.nama) : Number.MAX_SAFE_INTEGER;
+      const bOrder = orderIndex.has(b.nama) ? orderIndex.get(b.nama) : Number.MAX_SAFE_INTEGER;
+      return aOrder - bOrder ||
+        a.nama.localeCompare(b.nama, 'id', { numeric: true, sensitivity: 'base' });
+    });
+}
+
+function getKelasAktif() {
+  return getKelasAktifCountList().map(kelas => kelas.nama);
+}
+
 function getKelasPengaturan(jenis) {
-  const filtered = allPengaturan.filter(p => p.jenis === jenis);
-  const kelasArr = filtered.map(p => p.kelas);
-  return sortKelasArray(kelasArr);
+  const kelasDenganPengaturan = new Set(allPengaturan
+    .filter(p => p.jenis === jenis)
+    .map(p => String(p.kelas || '').trim())
+    .filter(Boolean));
+  return getKelasAktif().filter(kelas => kelasDenganPengaturan.has(kelas));
 }
 
 function getKelasSemua() {
-  const kelasSet = new Set(allSantri.map(s => s.Kelas).filter(Boolean));
-  return sortKelasArray(Array.from(kelasSet));
+  const kelasSet = new Set(allNadhomKelas.map(k => String(k.nama_kelas || '').trim()).filter(Boolean));
+  return sortKelasByDefinedOrder(Array.from(kelasSet));
 }
 
 // ==================== PENGATURAN UJIAN ====================
@@ -1378,7 +1418,7 @@ function renderKelasTabs(jenis) {
   const infoEl = document.getElementById(jenis === 'ubk' ? 'kelasInfoUbk' : 'kelasInfoUbq');
   const belumEl = document.getElementById(jenis === 'ubk' ? 'belumDinilaiUbk' : 'belumDinilaiUbq');
   if (!tabsEl) return;
-  const kelasSet = getKelasPengaturan(jenis);
+  const kelasSet = getKelasAktif();
   let activeKelas = jenis === 'ubk' ? currentKelasUbk : currentKelasUbq;
   if (!activeKelas || !kelasSet.includes(activeKelas)) {
     activeKelas = kelasSet[0] || null;
@@ -2543,7 +2583,7 @@ window.openRekapModal = function(jenis) {
   if (!isAdmin()) { showToast('Fitur ini hanya untuk admin', true); return; }
   rekapJenis = jenis;
   document.getElementById('rekapTitle').textContent = `📊 Rekap Nilai ${jenis.toUpperCase()}`;
-  const kelasSet = getKelasPengaturan(jenis);
+  const kelasSet = getKelasAktif();
   const unitSet = [...new Set(allSantri.map(s => s.Unit_Ndalem).filter(Boolean))].sort((a,b) => a.localeCompare(b,'id'));
   document.getElementById('rekapFilterKelas').innerHTML = '<option value="semua">Semua Kelas</option>' + kelasSet.map(k => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join('');
   document.getElementById('rekapFilterUnit').innerHTML = '<option value="semua">Semua Unit</option>' + unitSet.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join('');

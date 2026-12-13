@@ -454,7 +454,7 @@
                 <div>
                     <label for="kelasExcel">Kelas</label>
                     <select id="kelasExcel"><option value="">Memuat kelas...</option></select>
-                    <div class="hint">Kelas diambil dari tabel nadhom_kelas dan diurutkan berdasarkan ID.</div>
+                    <div class="hint">Hanya kelas dengan santri aktif yang ditampilkan; diurutkan berdasarkan jumlah santri aktif.</div>
                 </div>
 
                 <div>
@@ -464,11 +464,12 @@
                 </div>
 
                 <div>
-                    <label for="semester">Semester</label>
-                    <select id="semester">
+                    <label for="semester">Semester (mengikuti default admin)</label>
+                    <select id="semester" disabled>
                         <option value="1">1 - Ganjil</option>
                         <option value="2">2 - Genap</option>
                     </select>
+                    <div class="hint" id="semesterSettingHint">Memuat default semester admin...</div>
                 </div>
 
                 <div>
@@ -476,10 +477,10 @@
                     <input type="text" id="tahunAjaran" value="2026/2027" placeholder="Contoh: 2026/2027">
                 </div>
 
-                <div>
-                    <label for="mataPelajaran">Mata Pelajaran</label>
+                <div id="singleMapelGroup">
+                    <label for="mataPelajaran">Nama Mapel (jika kolom nilai tidak bernama mapel)</label>
                     <input type="text" id="mataPelajaran" placeholder="Contoh: Alfiyah Ibnu Malik">
-                    <div class="hint" id="mapelHint">Akan otomatis diambil dari header kolom nilai di Excel.</div>
+                    <div class="hint" id="mapelHint">Akan diisi dari header mapel, atau isi manual jika Excel hanya memakai header umum seperti "Nilai".</div>
                 </div>
             </div>
 
@@ -495,16 +496,31 @@
                     <select id="colNama"><option value="">Pilih Excel terlebih dahulu</option></select>
                 </div>
                 <div>
-                    <label for="colNilai">Kolom Nilai</label>
+                    <label for="colBagian">Kolom Bagian</label>
+                    <select id="colBagian"><option value="">Tidak digunakan</option></select>
+                </div>
+                <div>
+                    <label for="colHimpunan">Kolom HP (Himpunan)</label>
+                    <select id="colHimpunan"><option value="">Tidak digunakan</option></select>
+                    <div class="hint">Cocokkan nilai HP Excel dengan kolom Himpunan santri.</div>
+                </div>
+                <div id="singleScoreColumnGroup">
+                    <label for="colNilai">Kolom Nilai (mode satu mapel)</label>
                     <select id="colNilai"><option value="">Pilih Excel terlebih dahulu</option></select>
                     <div class="hint" id="nilaiColHint">Hanya menampilkan kolom yang memiliki nilai angka.</div>
                 </div>
             </div>
+            <div id="mapelColumnsGroup" class="hidden" style="margin:12px 0;">
+                <label>Kolom Mata Pelajaran yang Akan Diproses</label>
+                <div id="mapelColumnList" class="form-grid"></div>
+                <div class="hint">Mapel di bawah 50% tidak ditampilkan. Mapel yang memenuhi batas otomatis dipilih; jika sudah ada pada semester dan tahun ajaran ini, mapel tampil abu-abu, tercentang, dan dilewati.</div>
+            </div>
+            <div class="hint">Nilai pada sel merge Bagian atau HP diterapkan ke seluruh baris dalam rentang.</div>
 
             <!-- Opsi Upload -->
             <div class="upload-option">
                 <div class="checkbox-group">
-                    <input type="checkbox" id="includeFuzzy" checked>
+                    <input type="checkbox" id="includeFuzzy">
                     <label for="includeFuzzy">
                         <span class="badge badge-purple">🟣 Sertakan Fuzzy Match</span>
                         <span style="color:#6b7280;font-size:13px;margin-left:8px;">
@@ -538,12 +554,13 @@
             <div class="info">
                 <strong>Alur:</strong><br>
                 1. Pilih kelas dari database.<br>
-                2. Pilih Excel - kolom nilai otomatis difilter yang memiliki data angka.<br>
-                3. Sistem mengambil hanya santri aktif untuk kelas tersebut.<br>
-                4. Nama Excel dicocokkan dengan Nama_Lengkap.<br>
-                5. <strong>Deteksi duplikat</strong> berdasarkan stambuk + mapel + semester + tahun ajaran.<br>
-                6. Preview utama hanya berisi data valid dan belum ada di database.<br>
-                7. Santri aktif yang tidak ada di Excel, nama Excel yang tidak cocok, dan nama ganda ditampilkan terpisah.
+                2. Pilih Excel - hanya mapel dengan nilai angka minimal 50% dari santri aktif kelas yang ditampilkan.<br>
+                3. Sistem mengambil santri aktif untuk kelas tersebut.<br>
+                4. Nama Excel dicocokkan dengan Nama_Lengkap; kolom Bagian dan HP (Himpunan) juga dicocokkan bila tersedia.<br>
+                5. Sel Bagian atau HP yang digabung (merge) dibaca untuk seluruh baris dalam rentang tersebut.<br>
+                6. Setiap kolom mapel diperiksa berdasarkan stambuk + mapel + semester + tahun ajaran; nilai yang sudah ada dilewati.<br>
+                7. Preview menunjukkan mapel baru, nilai yang sudah ada, dan data yang belum masuk sebelum upload.<br>
+                8. Santri yang tidak ditemukan, nama ganda, kandidat yang perlu ditinjau, dan nilai tidak valid ditampilkan terpisah.
             </div>
         </div>
 
@@ -555,6 +572,19 @@
             <div class="summary-card red"><h3>Tidak di Excel</h3><p id="dataTidakDiExcel">0</p></div>
             <div class="summary-card orange"><h3>Excel Tidak Cocok</h3><p id="dataExcelTidakCocok">0</p></div>
             <div class="summary-card yellow"><h3>Nama Ganda</h3><p id="dataGanda">0</p></div>
+            <div class="summary-card purple"><h3>Perlu Ditinjau</h3><p id="dataPerluTinjau">0</p></div>
+            <div class="summary-card red"><h3>Nilai Tidak Valid</h3><p id="dataNilaiTidakValid">0</p></div>
+        </div>
+
+        <div id="mapelDetectionCard" class="table-card hidden">
+            <h2>Deteksi Mata Pelajaran</h2>
+            <div class="hint">Pemeriksaan mapel yang sudah masuk dibatasi pada santri aktif di kelas, semester, dan tahun ajaran terpilih.</div>
+            <div class="table-wrapper">
+                <table>
+                    <thead><tr><th>Mata Pelajaran</th><th>Nilai di Excel</th><th>Sudah Ada</th><th>Belum Masuk</th><th>Tidak Valid</th><th>Status</th></tr></thead>
+                    <tbody id="mapelDetectionBody"></tbody>
+                </table>
+            </div>
         </div>
 
         <!-- PREVIEW UTAMA -->
@@ -563,8 +593,8 @@
             <div class="table-wrapper">
                 <table>
                     <thead><tr>
-                            <th>Status</th><th>Kelas</th><th>Nama Excel</th><th>Nama Database</th>
-                            <th>Stambuk</th><th>Kelas DB</th><th>Mata Pelajaran</th>
+                            <th>Status</th><th>Kelas</th><th>Bagian Excel</th><th>HP Excel</th><th>Nama Excel</th><th>Nama Database</th>
+                            <th>Stambuk</th><th>Kelas DB</th><th>Bagian DB</th><th>Himpunan DB</th><th>Mata Pelajaran</th>
                             <th>Semester</th><th>Tahun Ajaran</th><th>Nilai</th><th>Keterangan</th>
                     </tr></thead>
                     <tbody id="previewBody"></tbody>
@@ -587,12 +617,14 @@
                 <button data-tab="tab-tidak">Tidak di Excel (<span id="badgeTidak">0</span>)</button>
                 <button data-tab="tab-tidakcocok">Excel Tidak Cocok (<span id="badgeTidakCocok">0</span>)</button>
                 <button data-tab="tab-ganda">Nama Ganda (<span id="badgeGanda">0</span>)</button>
+                <button data-tab="tab-review">Perlu Ditinjau (<span id="badgeReview">0</span>)</button>
+                <button data-tab="tab-invalid">Nilai Tidak Valid (<span id="badgeInvalid">0</span>)</button>
             </div>
 
             <div id="tab-duplicate" class="tab-content active">
                 <h3>Data Duplikat (Sudah Ada di Database)</h3>
                 <div class="table-wrapper">
-                    <table><thead><tr><th>No</th><th>Nama Database</th><th>Stambuk</th><th>Kelas</th><th>Nilai</th><th>Keterangan</th></tr></thead>
+                    <table><thead><tr><th>No</th><th>Nama Database</th><th>Stambuk</th><th>Kelas</th><th>Bagian</th><th>Himpunan</th><th>Mata Pelajaran</th><th>Nilai</th><th>Keterangan</th></tr></thead>
                         <tbody id="duplicateBody"></tbody></table>
                 </div>
             </div>
@@ -600,7 +632,7 @@
             <div id="tab-fuzzy" class="tab-content">
                 <h3>Fuzzy Match</h3>
                 <div class="table-wrapper">
-                    <table><thead><tr><th>No</th><th>Nama Database</th><th>Stambuk</th><th>Kelas</th><th>Nama Excel</th><th>Similarity</th><th>Nilai</th></tr></thead>
+                    <table><thead><tr><th>No</th><th>Nama Database</th><th>Stambuk</th><th>Kelas</th><th>Bagian</th><th>Himpunan DB</th><th>Nama Excel</th><th>HP Excel</th><th>Mata Pelajaran</th><th>Similarity</th><th>Nilai</th></tr></thead>
                         <tbody id="fuzzyBody"></tbody></table>
                 </div>
             </div>
@@ -608,7 +640,7 @@
             <div id="tab-tidak" class="tab-content">
                 <h3>Santri Aktif Tidak Ada di Excel</h3>
                 <div class="table-wrapper">
-                    <table><thead><tr><th>No</th><th>Nama Database</th><th>Stambuk</th><th>Kelas</th><th>Keterangan</th></tr></thead>
+                    <table><thead><tr><th>No</th><th>Nama Database</th><th>Stambuk</th><th>Kelas</th><th>Bagian</th><th>Himpunan</th><th>Keterangan</th></tr></thead>
                         <tbody id="tidakDiExcelBody"></tbody></table>
                 </div>
             </div>
@@ -616,16 +648,32 @@
             <div id="tab-tidakcocok" class="tab-content">
                 <h3>Nama Excel Tidak Cocok</h3>
                 <div class="table-wrapper">
-                    <table><thead><tr><th>No</th><th>Nama Excel</th><th>Nilai</th><th>Keterangan</th></tr></thead>
+                    <table><thead><tr><th>No</th><th>Bagian Excel</th><th>HP Excel</th><th>Nama Excel</th><th>Mata Pelajaran</th><th>Nilai</th><th>Keterangan</th></tr></thead>
                         <tbody id="excelTidakCocokBody"></tbody></table>
                 </div>
             </div>
 
             <div id="tab-ganda" class="tab-content">
-                <h3>Nama Ganda di Excel</h3>
+                <h3>Nama Ganda — pilih nilai yang benar untuk dimasukkan ke preview</h3>
                 <div class="table-wrapper">
-                    <table><thead><tr><th>No</th><th>Nama Database</th><th>Stambuk</th><th>Kelas</th><th>Jumlah</th><th>Data Excel</th><th>Keterangan</th></tr></thead>
+                    <table><thead><tr><th>No</th><th>Nama Database</th><th>Stambuk</th><th>Kelas</th><th>Bagian</th><th>Himpunan</th><th>Jumlah</th><th>Data Excel</th><th>Keterangan</th></tr></thead>
                         <tbody id="gandaBody"></tbody></table>
+                </div>
+            </div>
+
+            <div id="tab-review" class="tab-content">
+                <h3>Nama ditemukan, tetapi Bagian atau Himpunan berbeda. Pilih data yang benar setelah diperiksa.</h3>
+                <div class="table-wrapper">
+                    <table><thead><tr><th>No</th><th>Nama Database</th><th>Stambuk</th><th>Kelas</th><th>Bagian DB</th><th>Himpunan DB</th><th>Kandidat Excel</th></tr></thead>
+                        <tbody id="reviewBody"></tbody></table>
+                </div>
+            </div>
+
+            <div id="tab-invalid" class="tab-content">
+                <h3>Sel terisi yang bukan angka; sel kosong pada kolom mapel tidak dihitung sebagai nilai invalid.</h3>
+                <div class="table-wrapper">
+                    <table><thead><tr><th>No</th><th>Bagian</th><th>HP Excel</th><th>Nama Excel</th><th>Mata Pelajaran</th><th>Nilai Excel</th><th>Keterangan</th></tr></thead>
+                        <tbody id="invalidBody"></tbody></table>
                 </div>
             </div>
         </div>
@@ -674,18 +722,40 @@
         const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
         let excelRows = [];
+        let detectedMapelColumns = [];
+        let activeMapelColumns = [];
+        let mergedBagianCount = 0;
+        let mergedHimpunanCount = 0;
         let santriAktif = [];
+        let kelasAktifCounts = new Map();
+        const kelasImportOrder = [
+            'V Ibtidaiyah', 'VI Ibtidaiyah',
+            'I Tsanawiyah', 'II Tsanawiyah', 'III Tsanawiyah',
+            'I Aliyah', 'II Aliyah', 'III Aliyah',
+            "I-II Ma'had Aly", "III-IV Ma'had Aly", "V-VI Ma'had Aly",
+            "I'dadiyah I", "I'dadiyah II", "I'dadiyah III", "Kelas Khusus"
+        ];
         let previewData = [];
         let uploadData = [];
         let duplicateData = [];
         let tidakDiExcel = [];
         let excelTidakCocok = [];
         let dataGanda = [];
+        let dataPerluTinjau = [];
+        let dataNilaiTidakValid = [];
         let dataFuzzy = [];
         let debugInfo = [];
         let excelIndexGlobal = new Map();
         let dbIndexGlobal = new Map();
+        let reservedExcelRowIds = new Set();
+        let usedExcelRowIds = new Set();
+        let manuallySelectedExcelRowIds = new Set();
         let existingDataMap = new Map();
+        let existingMapelSet = new Set();
+        let existingMapelCounts = new Map();
+        let importSemesterReady = false;
+        let mapelExistingCheckReady = false;
+        let mapelExistingCheckRequest = 0;
         let currentPage = 1;
         const PER_PAGE = 20;
 
@@ -787,11 +857,85 @@
             return norm(v).replace(/[–—]/g, "-").replace(/\s+/g, " ").trim();
         }
 
+        function bagianKey(v) {
+            return kelasKey(v);
+        }
+
+        function himpunanKey(v) {
+            return kelasKey(v);
+        }
+
+        function isHimpunanHeader(value) {
+            const header = norm(value).replace(/[^a-z0-9]/g, "");
+            return header === "hp" || header.includes("himpunan");
+        }
+
+        function isExcludedScoreHeader(value) {
+            const header = norm(value).replace(/[._-]+/g, " ");
+            return /^(no|nomor)\b/.test(header) || header.includes("jumlah") || header.includes("rata rata");
+        }
+
+        function isScoreHeader(value) {
+            const header = norm(value);
+            return !isExcludedScoreHeader(value) &&
+                (header === "nilai" || header.includes("nilai") || header.includes("ujian") || header === "angka");
+        }
+
+        function isSubjectMetadataHeader(value) {
+            const header = norm(value).replace(/[._-]+/g, " ");
+            const compact = header.replace(/[^a-z0-9]/g, "");
+            return isExcludedScoreHeader(value) || isHimpunanHeader(value) || isScoreHeader(value) ||
+                ["bagian", "nama", "namalengkap", "namasantri", "ruang", "kelas", "ghoib", "absen",
+                    "keterangan", "total"].includes(compact);
+        }
+
+        function getSelectedMapelColumns() {
+            if (detectedMapelColumns.length) {
+                const selectedIndices = new Set(
+                    Array.from(document.querySelectorAll("[data-mapel-column]:checked"))
+                        .map(input => Number(input.dataset.mapelColumn))
+                );
+                return getEligibleMapelColumns().filter(column =>
+                    selectedIndices.has(column.index) && !column.alreadyInDatabase
+                );
+            }
+
+            const index = parseInt($("colNilai").value);
+            const mapel = clean($("mataPelajaran").value);
+            return Number.isInteger(index) && mapel
+                ? [{ index, mata_pelajaran: mapel, excelCount: 0 }]
+                : [];
+        }
+
+        function fillMergedCells(rows, merges) {
+            for (const merge of merges || []) {
+                const anchor = rows[merge.s.r]?.[merge.s.c];
+                if (anchor === undefined || anchor === null || anchor === "") continue;
+
+                for (let r = merge.s.r; r <= merge.e.r; r++) {
+                    if (!rows[r]) rows[r] = [];
+                    for (let c = merge.s.c; c <= merge.e.c; c++) {
+                        if (rows[r][c] === undefined || rows[r][c] === null || rows[r][c] === "") {
+                            rows[r][c] = anchor;
+                        }
+                    }
+                }
+            }
+            return rows;
+        }
+
         function escapeHtml(v) {
             return String(v ?? "")
                 .replace(/&/g, "&amp;").replace(/</g, "&lt;")
                 .replace(/>/g, "&gt;").replace(/"/g, "&quot;")
                 .replace(/'/g, "&#039;");
+        }
+
+        function formatExcelScores(row) {
+            const scores = (row?.scores || []).filter(score => score.hasValue);
+            return scores.length
+                ? scores.map(score => `${score.mata_pelajaran}: ${score.nilai ?? score.nilai_asli}`).join("; ")
+                : String(row?.nilai ?? "-");
         }
 
         function setStatus(msg, type = "") {
@@ -813,6 +957,63 @@
 
         function getDuplicateKey(stambuk, mapel, semester, tahun) {
             return `${stambuk}|${mapel}|${semester}|${tahun}`;
+        }
+
+        function getSelectedClassStambuks() {
+            const selectedClass = kelasKey($("kelasExcel").value);
+            return Array.from(new Set(
+                santriAktif
+                    .filter(student => kelasKey(student.kelas) === selectedClass)
+                    .map(student => clean(student.stambuk))
+                    .filter(Boolean)
+            ));
+        }
+
+        async function syncImportSemesterSetting() {
+            const select = $("semester");
+            const previousSemester = select.value;
+            try {
+                const { data, error } = await supabaseClient
+                    .from("nilai_display_settings")
+                    .select("semester")
+                    .eq("id", 1)
+                    .single();
+                if (error) {
+                    throw new Error(
+                        `Pengaturan global belum dapat dibaca. Jalankan migrasi nilai_display_settings di Supabase. ${error.message}`
+                    );
+                }
+
+                const semester = String(data?.semester ?? "");
+                if (!["1", "2"].includes(semester)) {
+                    throw new Error("Pengaturan semester default admin belum tersedia atau nilainya tidak valid.");
+                }
+
+                const changed = previousSemester !== semester;
+                select.value = semester;
+                select.disabled = true;
+                importSemesterReady = true;
+                $("semesterSettingHint").textContent =
+                    `Semester ${semester} - mengikuti pengaturan default admin dan terkunci untuk mencegah salah periode.`;
+                $("semesterSettingHint").style.color = "#475569";
+
+                if (changed) {
+                    resetPreviewData();
+                    await refreshDetectedMapelExistingStatus();
+                }
+                return { semester, changed, error: null };
+            } catch (error) {
+                importSemesterReady = false;
+                mapelExistingCheckReady = false;
+                select.disabled = true;
+                $("semesterSettingHint").textContent =
+                    `Gagal memuat default semester admin: ${error.message || String(error)}`;
+                $("semesterSettingHint").style.color = "#b91c1c";
+                renderMapelColumnList();
+                updatePreviewButton();
+                updateUploadButton();
+                return { semester: null, changed: false, error };
+            }
         }
 
         // --- FUZZY MATCHING ---
@@ -850,40 +1051,197 @@
         }
 
         // --- CEK DATA EXISTING ---
-        async function checkExistingData(mapel, semester, tahun) {
+        async function checkExistingData(mapelValues, semester, tahun, shouldCommit = () => true) {
             setStatus("Mengecek data existing di database...", "loading");
             try {
-                existingDataMap = new Map();
-                let from = 0;
+                const nextExistingDataMap = new Map();
+                const nextExistingMapelSet = new Set();
+                const nextExistingMapelCounts = new Map();
                 const limit = 1000;
+                const mapels = Array.from(new Set(
+                    (Array.isArray(mapelValues) ? mapelValues : [mapelValues]).map(clean).filter(Boolean)
+                ));
+                const stambuks = getSelectedClassStambuks();
+                if (!mapels.length) throw new Error("Tidak ada mata pelajaran yang dipilih untuk pengecekan duplikat.");
+                if (!stambuks.length) throw new Error("Pilih kelas dengan santri aktif sebelum memeriksa mapel yang sudah masuk.");
 
-                while (true) {
-                    const { data, error } = await supabaseClient
-                        .from("nilai1")
-                        .select("stambuk,mata_pelajaran,semester,tahun_ajaran")
-                        .eq("mata_pelajaran", mapel)
-                        .eq("semester", semester)
-                        .eq("tahun_ajaran", tahun)
-                        .range(from, from + limit - 1);
+                for (let mapelStart = 0; mapelStart < mapels.length; mapelStart += 25) {
+                    const mapelBatch = mapels.slice(mapelStart, mapelStart + 25);
+                    for (let stambukStart = 0; stambukStart < stambuks.length; stambukStart += 250) {
+                        const stambukBatch = stambuks.slice(stambukStart, stambukStart + 250);
+                        let from = 0;
+                        while (true) {
+                            const { data, error } = await supabaseClient
+                                .from("nilai1")
+                                .select("id,stambuk,mata_pelajaran,semester,tahun_ajaran")
+                                .in("mata_pelajaran", mapelBatch)
+                                .in("stambuk", stambukBatch)
+                                .eq("semester", semester)
+                                .eq("tahun_ajaran", tahun)
+                                .order("id", { ascending: true })
+                                .range(from, from + limit - 1);
+                            if (error) throw error;
+                            if (!data?.length) break;
 
-                    if (error) throw error;
-                    if (!data?.length) break;
+                            for (const row of data) {
+                                const key = getDuplicateKey(row.stambuk, row.mata_pelajaran, row.semester, row.tahun_ajaran);
+                                const mapelKey = norm(row.mata_pelajaran);
+                                nextExistingDataMap.set(key, true);
+                                nextExistingMapelSet.add(mapelKey);
+                                nextExistingMapelCounts.set(
+                                    mapelKey,
+                                    (nextExistingMapelCounts.get(mapelKey) || 0) + 1
+                                );
+                            }
 
-                    for (const row of data) {
-                        const key = getDuplicateKey(row.stambuk, row.mata_pelajaran, row.semester, row.tahun_ajaran);
-                        existingDataMap.set(key, true);
+                            if (data.length < limit) break;
+                            from += limit;
+                        }
                     }
-
-                    if (data.length < limit) break;
-                    from += limit;
                 }
 
-                setStatus(`Cek duplikat selesai. ${existingDataMap.size} data existing ditemukan.`, "success");
+                if (!shouldCommit()) return null;
+                existingDataMap = nextExistingDataMap;
+                existingMapelSet = nextExistingMapelSet;
+                existingMapelCounts = nextExistingMapelCounts;
+                setStatus(
+                    `Cek selesai. ${existingDataMap.size} nilai existing ditemukan pada ${mapels.length} mata pelajaran di kelas terpilih.`,
+                    "success"
+                );
                 return existingDataMap;
             } catch (e) {
                 console.error(e);
-                setStatus("Gagal cek duplikat: " + escapeHtml(e.message), "error");
-                return new Map();
+                if (shouldCommit()) setStatus("Gagal cek duplikat: " + escapeHtml(e.message), "error");
+                throw e;
+            }
+        }
+
+        function applyDetectedMapelDatabaseStatus() {
+            for (const column of detectedMapelColumns) {
+                const key = norm(column.mata_pelajaran);
+                column.alreadyInDatabase = existingMapelSet.has(key);
+                column.databaseCount = existingMapelCounts.get(key) || 0;
+            }
+        }
+
+        function updateMapelSelectionThreshold(resetSelection = false) {
+            const activeCount = kelasAktifCount();
+            const threshold = activeCount > 0 ? Math.ceil(activeCount * 0.5) : null;
+            for (const column of detectedMapelColumns) {
+                if (resetSelection) {
+                    column.selected = threshold !== null && column.excelCount >= threshold;
+                }
+            }
+            return threshold;
+        }
+
+        function getEligibleMapelColumns() {
+            const threshold = updateMapelSelectionThreshold();
+            return threshold === null
+                ? []
+                : detectedMapelColumns.filter(column => column.excelCount >= threshold);
+        }
+
+        function renderMapelColumnList() {
+            const threshold = updateMapelSelectionThreshold();
+            const eligibleColumns = getEligibleMapelColumns();
+            if (!eligibleColumns.length) {
+                $("mapelColumnList").innerHTML = `<div class="hint">${
+                    threshold === null
+                        ? "Pilih kelas untuk menampilkan mapel yang memenuhi batas nilai."
+                        : "Tidak ada mapel dengan nilai angka minimal 50% dari santri aktif kelas."
+                }</div>`;
+                return;
+            }
+
+            $("mapelColumnList").innerHTML = eligibleColumns.map(column => {
+                const alreadyExists = Boolean(column.alreadyInDatabase);
+                const checked = alreadyExists || Boolean(column.selected);
+                const disabled = alreadyExists || !mapelExistingCheckReady;
+                const message = alreadyExists
+                    ? `${column.databaseCount} nilai sudah masuk pada periode ini — dilewati`
+                    : threshold === null
+                        ? "Pilih kelas untuk menentukan batas nilai otomatis"
+                        : column.excelCount < threshold
+                            ? `${column.excelCount} nilai; belum ujian (minimal ${threshold} nilai)`
+                            : `${column.excelCount} nilai; memenuhi batas untuk diproses`;
+                return `<label class="checkbox-group" style="border:1px solid ${alreadyExists ? "#d1d5db" : "#e5e7eb"};border-radius:8px;padding:8px;background:${alreadyExists ? "#f3f4f6" : "#fff"};color:${alreadyExists ? "#6b7280" : "#111827"};opacity:${alreadyExists ? "0.78" : "1"};">
+                    <input type="checkbox" data-mapel-column="${column.index}" ${checked ? "checked" : ""} ${disabled ? "disabled" : ""}>
+                    <span><strong>${escapeHtml(column.mata_pelajaran)}</strong> — ${column.excelCount} nilai angka<br>
+                    <small>${escapeHtml(message)}</small></span>
+                </label>`;
+            }).join("");
+        }
+
+        async function refreshDetectedMapelExistingStatus() {
+            if (!detectedMapelColumns.length) {
+                mapelExistingCheckReady = true;
+                return true;
+            }
+
+            const requestId = ++mapelExistingCheckRequest;
+            const eligibleColumns = getEligibleMapelColumns();
+            mapelExistingCheckReady = false;
+            existingMapelSet = new Set();
+            existingMapelCounts = new Map();
+            detectedMapelColumns.forEach(column => {
+                column.alreadyInDatabase = false;
+                column.databaseCount = 0;
+            });
+            renderMapelColumnList();
+            updatePreviewButton();
+
+            if (!eligibleColumns.length) {
+                mapelExistingCheckReady = true;
+                renderMapelColumnList();
+                renderMapelDetection();
+                updatePreviewButton();
+                return true;
+            }
+
+            if (!importSemesterReady) {
+                renderMapelDetection();
+                return false;
+            }
+            if (!clean($("tahunAjaran").value)) {
+                setStatus("Isi tahun ajaran sebelum memeriksa mapel yang sudah masuk.", "error");
+                renderMapelDetection();
+                return false;
+            }
+            if (!getSelectedClassStambuks().length) {
+                setStatus("Pilih kelas yang memiliki santri aktif sebelum memeriksa mapel yang sudah masuk.", "error");
+                renderMapelDetection();
+                return false;
+            }
+
+            const semester = parseInt($("semester").value);
+            const tahun = clean($("tahunAjaran").value);
+            try {
+                await checkExistingData(
+                    eligibleColumns.map(column => column.mata_pelajaran),
+                    semester,
+                    tahun,
+                    () => requestId === mapelExistingCheckRequest
+                );
+                if (requestId !== mapelExistingCheckRequest) return false;
+
+                applyDetectedMapelDatabaseStatus();
+                mapelExistingCheckReady = true;
+                renderMapelColumnList();
+                renderMapelDetection();
+                updatePreviewButton();
+                return true;
+            } catch (error) {
+                if (requestId !== mapelExistingCheckRequest) return false;
+                mapelExistingCheckReady = false;
+                setStatus(
+                    `Gagal mendeteksi mapel yang sudah masuk: ${escapeHtml(error.message)} Preview dinonaktifkan sampai pengecekan berhasil.`,
+                    "error"
+                );
+                renderMapelColumnList();
+                renderMapelDetection();
+                updatePreviewButton();
+                return false;
             }
         }
 
@@ -892,21 +1250,24 @@
             const select = $("kelasExcel");
             select.innerHTML = '<option value="">Memuat kelas...</option>';
             try {
-                const { data, error } = await supabaseClient
-                    .from("nadhom_kelas")
-                    .select("id,nama_kelas")
-                    .order("id", { ascending: true });
-                if (error) throw error;
-
                 select.innerHTML = '<option value="">-- Pilih Kelas --</option>';
-                (data || []).forEach(k => {
+                const kelasOrderIndex = new Map(kelasImportOrder.map((nama, index) => [nama, index]));
+                const kelasDenganSantriAktif = Array.from(kelasAktifCounts.values())
+                    .sort((a, b) => {
+                        const aOrder = kelasOrderIndex.has(a.nama) ? kelasOrderIndex.get(a.nama) : Number.MAX_SAFE_INTEGER;
+                        const bOrder = kelasOrderIndex.has(b.nama) ? kelasOrderIndex.get(b.nama) : Number.MAX_SAFE_INTEGER;
+                        return aOrder - bOrder ||
+                            a.nama.localeCompare(b.nama, "id", { numeric: true, sensitivity: "base" });
+                    });
+                kelasDenganSantriAktif.forEach(k => {
                     const o = document.createElement("option");
-                    o.value = k.nama_kelas;
-                    o.textContent = k.nama_kelas;
-                    o.dataset.id = k.id;
+                    o.value = k.nama;
+                    o.textContent = k.nama;
                     select.appendChild(o);
                 });
-                if (!data?.length) select.innerHTML = '<option value="">Tidak ada kelas</option>';
+                if (!kelasDenganSantriAktif.length) {
+                    select.innerHTML = '<option value="">Tidak ada kelas dengan santri aktif</option>';
+                }
             } catch (e) {
                 console.error(e);
                 select.innerHTML = '<option value="">Gagal memuat kelas</option>';
@@ -919,19 +1280,37 @@
             setStatus("Mengambil data santri aktif...", "loading");
             try {
                 santriAktif = [];
+                kelasAktifCounts = new Map();
                 let from = 0;
                 const limit = 1000;
 
                 while (true) {
                     const { data, error } = await supabaseClient
-                        .from("v_santri_aktif_import_nilai")
-                        .select("stambuk,nama_lengkap,kelas")
+                        .from("santri_kharisma")
+                        .select("Stambuk,Nama_Lengkap,Kelas,Bagian,Himpunan")
+                        .ilike("Status", "aktif")
                         .range(from, from + limit - 1);
 
                     if (error) throw error;
                     if (!data?.length) break;
 
-                    santriAktif.push(...data);
+                    data.forEach(row => {
+                        const namaKelas = clean(row.Kelas);
+                        if (!namaKelas) return;
+                        const key = kelasKey(namaKelas);
+                        const kelas = kelasAktifCounts.get(key) || { nama: namaKelas, count: 0 };
+                        kelas.count++;
+                        kelasAktifCounts.set(key, kelas);
+                    });
+                    santriAktif.push(...data
+                        .filter(row => clean(row.Stambuk) && clean(row.Nama_Lengkap))
+                        .map(row => ({
+                            stambuk: row.Stambuk,
+                            nama_lengkap: row.Nama_Lengkap,
+                            kelas: row.Kelas,
+                            bagian: row.Bagian,
+                            himpunan: row.Himpunan
+                        })));
                     if (data.length < limit) break;
                     from += limit;
                 }
@@ -946,7 +1325,25 @@
         // --- EXCEL ---
         $("excelFile").addEventListener("change", async e => {
             const file = e.target.files[0];
-            if (!file) return;
+            resetPreviewData();
+            excelRows = [];
+            detectedMapelColumns = [];
+            activeMapelColumns = [];
+            mapelExistingCheckRequest++;
+            mapelExistingCheckReady = false;
+            existingMapelSet = new Set();
+            existingMapelCounts = new Map();
+            $("mapelColumnList").innerHTML = "";
+            $("mapelColumnsGroup").classList.add("hidden");
+            $("singleMapelGroup").classList.remove("hidden");
+            $("singleScoreColumnGroup").classList.remove("hidden");
+            renderMapelDetection();
+            if (!file) {
+                mergedBagianCount = 0;
+                mergedHimpunanCount = 0;
+                updatePreviewButton();
+                return;
+            }
 
             $("fileInfo").textContent = "File: " + file.name;
             setStatus("Membaca Excel...", "loading");
@@ -957,7 +1354,11 @@
                 if (!wb.SheetNames.length) throw new Error("Excel tidak memiliki sheet.");
 
                 const sheet = wb.Sheets[wb.SheetNames[0]];
-                const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: true });
+                const merges = sheet["!merges"] || [];
+                const rows = fillMergedCells(
+                    XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: true }),
+                    merges
+                );
                 if (!rows.length) throw new Error("Excel kosong.");
 
                 let headerIndex = rows.findIndex(row => row.some(cell => {
@@ -965,15 +1366,43 @@
                     return k === "namalengkap" || k === "nama lengkap" || k === "nama" || k === "nama_santri";
                 }));
                 if (headerIndex < 0) headerIndex = 0;
+                const bagianColumn = rows[headerIndex].findIndex(cell => norm(cell) === "bagian");
+                const himpunanColumn = rows[headerIndex].findIndex(isHimpunanHeader);
+                mergedBagianCount = bagianColumn < 0 ? 0 : merges.filter(merge =>
+                    merge.s.c <= bagianColumn && merge.e.c >= bagianColumn && merge.e.r > merge.s.r
+                ).length;
+                mergedHimpunanCount = himpunanColumn < 0 ? 0 : merges.filter(merge =>
+                    merge.s.c <= himpunanColumn && merge.e.c >= himpunanColumn && merge.e.r > merge.s.r
+                ).length;
 
                 excelRows = [rows[headerIndex], ...rows.slice(headerIndex + 1)];
+                const semesterSetting = await syncImportSemesterSetting();
                 generateMapping();
+                updateMapelSelectionThreshold(true);
+                renderMapelColumnList();
+                renderMapelDetection();
                 updatePreviewButton();
 
-                setStatus(`Excel berhasil dibaca. ${excelRows.length - 1} baris ditemukan.`, "success");
+                if (semesterSetting.error) {
+                    setStatus(
+                        `Excel dibaca, tetapi default semester admin tidak tersedia: ${escapeHtml(semesterSetting.error.message || semesterSetting.error)}`,
+                        "error"
+                    );
+                } else {
+                    setStatus(
+                        `Excel berhasil dibaca. ${excelRows.length - 1} baris ditemukan; ` +
+                        `${mergedBagianCount} rentang merge Bagian dan ${mergedHimpunanCount} rentang merge HP diproses.`,
+                        "success"
+                    );
+                    await refreshDetectedMapelExistingStatus();
+                }
+                updatePreviewButton();
             } catch (e) {
                 console.error(e);
                 excelRows = [];
+                mergedBagianCount = 0;
+                mergedHimpunanCount = 0;
+                renderMapelDetection();
                 setStatus("Gagal membaca Excel: " + escapeHtml(e.message), "error");
                 updatePreviewButton();
             }
@@ -983,14 +1412,18 @@
         function generateMapping() {
             const header = excelRows[0] || [];
             const namaSelect = $("colNama");
+            const bagianSelect = $("colBagian");
+            const himpunanSelect = $("colHimpunan");
             const nilaiSelect = $("colNilai");
             namaSelect.innerHTML = "";
+            bagianSelect.innerHTML = '<option value="">Tidak digunakan</option>';
+            himpunanSelect.innerHTML = '<option value="">Tidak digunakan</option>';
             nilaiSelect.innerHTML = "";
 
             // Deteksi kolom yang memiliki nilai angka
             const colScores = header.map((_, i) => {
                 let count = 0;
-                const maxCheck = Math.min(excelRows.length, 100);
+                const maxCheck = excelRows.length;
                 for (let r = 1; r < maxCheck; r++) {
                     if (parseNilai(excelRows[r]?.[i]) !== null) count++;
                 }
@@ -998,23 +1431,45 @@
             });
 
             // Tentukan kolom nama
-            let ni = header.findIndex(v => {
+            const ni = header.findIndex(v => {
                 const k = namaKey(v);
                 return k === "namalengkap" || k === "nama lengkap" || k === "nama" || k === "nama_santri";
             });
-            if (ni < 0) ni = 0;
+            const bi = header.findIndex(v => norm(v) === "bagian");
+            const hi = header.findIndex(isHimpunanHeader);
+            detectedMapelColumns = header
+                .map((value, index) => ({
+                    index,
+                    mata_pelajaran: clean(value),
+                    excelCount: colScores[index]?.count || 0,
+                    selected: false,
+                    alreadyInDatabase: false,
+                    databaseCount: 0
+                }))
+                .filter(column =>
+                    column.mata_pelajaran &&
+                    column.excelCount > 0 &&
+                    !isSubjectMetadataHeader(column.mata_pelajaran)
+                );
 
             // Build dropdown nama
             header.forEach((v, i) => {
                 const label = clean(v) || `(Kolom ${i + 1})`;
-                const isSelected = i === ni ? 'selected' : '';
+                const isSelected = i === (ni < 0 ? 0 : ni) ? 'selected' : '';
                 const score = colScores[i] || { count: 0, total: 0 };
                 const hasValue = score.count > 0;
                 const badge = hasValue ?
                     `<span class="col-badge has-value">${score.count} nilai</span>` :
                     `<span class="col-badge no-value">0 nilai</span>`;
                 namaSelect.innerHTML += `<option value="${i}" ${isSelected}>${i + 1}. ${escapeHtml(label)} ${badge}</option>`;
+                const bagianSelected = i === bi ? "selected" : "";
+                bagianSelect.innerHTML += `<option value="${i}" ${bagianSelected}>${i + 1}. ${escapeHtml(label)}</option>`;
+                const himpunanSelected = i === hi ? "selected" : "";
+                himpunanSelect.innerHTML += `<option value="${i}" ${himpunanSelected}>${i + 1}. ${escapeHtml(label)}</option>`;
             });
+
+            bagianSelect.value = bi < 0 ? "" : String(bi);
+            himpunanSelect.value = hi < 0 ? "" : String(hi);
 
             // Build dropdown nilai - HANYA kolom yang memiliki nilai
             let hasValueCols = 0;
@@ -1023,9 +1478,9 @@
                 const score = colScores[i] || { count: 0, total: 0 };
                 const label = clean(v) || `(Kolom ${i + 1})`;
 
-                const isNilaiHeader = norm(v) === "nilai" || norm(v).includes("nilai") || norm(v).includes("ujian") || norm(v) ===
-                    "angka";
-                const hasValue = score.count > 0 || isNilaiHeader;
+                const isNilaiHeader = isScoreHeader(v);
+                const hasValue = (!isSubjectMetadataHeader(v) || isNilaiHeader) &&
+                    (score.count > 0 || isNilaiHeader);
 
                 if (hasValue) {
                     hasValueCols++;
@@ -1055,10 +1510,11 @@
             }
 
             // Auto-select kolom nilai terbaik
-            let vi = header.findIndex(v => norm(v) === "nilai" || norm(v).includes("nilai") || norm(v).includes("ujian") || norm(
-                v) === "angka");
+            let vi = header.findIndex(isScoreHeader);
             if (vi < 0) {
-                const bestCol = colScores.sort((a, b) => b.count - a.count)[0];
+                const bestCol = colScores
+                    .filter(item => !isSubjectMetadataHeader(header[item.i]) || isScoreHeader(header[item.i]))
+                    .sort((a, b) => b.count - a.count)[0];
                 if (bestCol && bestCol.count > 0) vi = bestCol.i;
                 else vi = Math.max(0, header.length - 1);
             }
@@ -1071,7 +1527,7 @@
 
             // Set mata pelajaran dari header kolom nilai
             const mapel = clean(header[vi]);
-            if (mapel && norm(mapel) !== "nilai" && norm(mapel) !== "angka" && !norm(mapel).includes("ujian")) {
+            if (mapel && !isScoreHeader(mapel) && !isExcludedScoreHeader(mapel)) {
                 $("mataPelajaran").value = mapel;
                 $("mapelHint").textContent = `✅ Diambil dari header kolom nilai: "${mapel}"`;
                 $("mapelHint").style.color = "#15803d";
@@ -1083,10 +1539,28 @@
                 $("mapelHint").textContent = "⚠️ Tidak ada nama mata pelajaran di header. Silakan isi manual.";
                 $("mapelHint").style.color = "#c2410c";
             }
+
+            $("mapelColumnsGroup").classList.toggle("hidden", detectedMapelColumns.length === 0);
+            $("singleMapelGroup").classList.toggle("hidden", detectedMapelColumns.length > 0);
+            $("singleScoreColumnGroup").classList.toggle("hidden", detectedMapelColumns.length > 0);
+            if (detectedMapelColumns.length) {
+                $("mapelHint").textContent = `${detectedMapelColumns.length} kolom mapel terdeteksi; pemilihan otomatis mengikuti jumlah santri aktif.`;
+                $("mapelHint").style.color = "#15803d";
+            }
         }
 
         // --- PREVIEW ---
         async function previewExcel() {
+            const semesterSetting = await syncImportSemesterSetting();
+            if (semesterSetting.error) {
+                resetPreviewData();
+                return await showAlert({
+                    icon: '❌',
+                    title: 'Default Semester Tidak Tersedia',
+                    message: `Preview dibatalkan. ${escapeHtml(semesterSetting.error.message || semesterSetting.error)}`
+                });
+            }
+
             const kelasExcel = clean($("kelasExcel").value);
             if (!kelasExcel) return await showAlert({
                 icon: '⚠️',
@@ -1102,31 +1576,33 @@
             if (!santriAktif.length) await loadSupabaseData();
 
             const colNama = parseInt($("colNama").value);
-            const colNilai = parseInt($("colNilai").value);
-            if (Number.isNaN(colNama) || Number.isNaN(colNilai)) {
+            const colBagian = parseInt($("colBagian").value);
+            const colHimpunan = parseInt($("colHimpunan").value);
+            const hasBagianColumn = Number.isInteger(colBagian) && colBagian >= 0;
+            const hasHimpunanColumn = Number.isInteger(colHimpunan) && colHimpunan >= 0;
+            if (Number.isNaN(colNama)) {
                 return await showAlert({
                     icon: '⚠️',
                     title: 'Peringatan',
-                    message: 'Kolom nama dan nilai belum dipilih dengan benar.'
+                    message: 'Kolom nama belum dipilih dengan benar.'
                 });
             }
 
             const semester = parseInt($("semester").value);
             const tahunAjaran = clean($("tahunAjaran").value);
-            const mataPelajaran = clean($("mataPelajaran").value);
-
-            if (!mataPelajaran) return await showAlert({
+            activeMapelColumns = getSelectedMapelColumns();
+            if (!activeMapelColumns.length) return await showAlert({
                 icon: '⚠️',
                 title: 'Peringatan',
-                message: 'Nama mata pelajaran belum diisi.\n\nSilakan isi manual atau pilih kolom nilai yang memiliki header mata pelajaran.'
+                message: detectedMapelColumns.length
+                    ? 'Pilih setidaknya satu kolom mata pelajaran untuk diproses.'
+                    : 'Nama mata pelajaran belum diisi dan kolom nilai belum dipilih.'
             });
             if (!tahunAjaran) return await showAlert({
                 icon: '⚠️',
                 title: 'Peringatan',
                 message: 'Tahun ajaran belum diisi.'
             });
-
-            await checkExistingData(mataPelajaran, semester, tahunAjaran);
 
             const kk = kelasKey(kelasExcel);
             const santriKelas = santriAktif.filter(s => kelasKey(s.kelas) === kk);
@@ -1139,10 +1615,37 @@
                 });
             }
 
+            await checkExistingData(
+                getEligibleMapelColumns().length
+                    ? getEligibleMapelColumns().map(column => column.mata_pelajaran)
+                    : activeMapelColumns.map(column => column.mata_pelajaran),
+                semester,
+                tahunAjaran
+            );
+            applyDetectedMapelDatabaseStatus();
+            renderMapelColumnList();
+            renderMapelDetection();
+            activeMapelColumns = getSelectedMapelColumns();
+            if (!activeMapelColumns.length) return await showAlert({
+                icon: 'ℹ️',
+                title: 'Tidak Ada Mapel Baru',
+                message: 'Semua mapel yang dipilih sudah tercatat untuk kelas, semester, dan tahun ajaran ini.'
+            });
+
+            const duplicateMapelNames = activeMapelColumns
+                .map(column => norm(column.mata_pelajaran))
+                .filter((name, index, names) => names.indexOf(name) !== index);
+            if (duplicateMapelNames.length) return await showAlert({
+                icon: '⚠️',
+                title: 'Header Mata Pelajaran Ganda',
+                message: 'Ada lebih dari satu kolom dengan nama mata pelajaran yang sama. Perbaiki nama header Excel agar setiap mapel unik.'
+            });
+
             // Index database
             dbIndexGlobal = new Map();
             for (const s of santriKelas) {
-                const key = namaKey(s.nama_lengkap);
+                const key = `${namaKey(s.nama_lengkap)}|${hasBagianColumn ? bagianKey(s.bagian) : ""}|` +
+                    `${hasHimpunanColumn ? himpunanKey(s.himpunan) : ""}`;
                 if (!dbIndexGlobal.has(key)) dbIndexGlobal.set(key, []);
                 dbIndexGlobal.get(key).push(s);
             }
@@ -1150,15 +1653,45 @@
             // Index Excel
             excelIndexGlobal = new Map();
             const excelNamaAsli = new Map();
+            const headerNameKey = namaKey(excelRows[0]?.[colNama]);
+            let excelRowId = 0;
             for (const row of excelRows.slice(1)) {
                 const nama = clean(row[colNama]);
-                if (!nama) continue;
+                if (!nama || namaKey(nama) === headerNameKey) continue;
                 const key = namaKey(nama);
-                const nilai = parseNilai(row[colNilai]);
+                const bagianExcel = hasBagianColumn ? clean(row[colBagian]) : "";
+                const himpunanExcel = hasHimpunanColumn ? clean(row[colHimpunan]) : "";
+                const scores = activeMapelColumns.map(column => {
+                    const nilaiAsli = clean(row[column.index]);
+                    return {
+                        mata_pelajaran: column.mata_pelajaran,
+                        nilai_asli: nilaiAsli,
+                        nilai: parseNilai(row[column.index]),
+                        hasValue: nilaiAsli !== ""
+                    };
+                });
+                const rowData = {
+                    rowId: excelRowId++,
+                    nama_excel: nama,
+                    bagian_excel: bagianExcel,
+                    bagianKey: bagianKey(bagianExcel),
+                    himpunan_excel: himpunanExcel,
+                    himpunanKey: himpunanKey(himpunanExcel),
+                    scores,
+                    nilai_asli: scores[0]?.nilai_asli || "",
+                    nilai: scores.find(score => score.nilai !== null)?.nilai ?? null
+                };
                 if (!excelIndexGlobal.has(key)) excelIndexGlobal.set(key, []);
-                excelIndexGlobal.get(key).push({ nama_excel: nama, nilai });
+                excelIndexGlobal.get(key).push(rowData);
                 if (!excelNamaAsli.has(key)) excelNamaAsli.set(key, nama);
             }
+            const getExcelMatches = (nameKey, sectionKey, hpKey) => {
+                const rows = excelIndexGlobal.get(nameKey) || [];
+                return rows.filter(row =>
+                    (!hasBagianColumn || row.bagianKey === sectionKey) &&
+                    (!hasHimpunanColumn || row.himpunanKey === hpKey)
+                );
+            };
 
             // Reset
             previewData = [];
@@ -1167,78 +1700,229 @@
             tidakDiExcel = [];
             excelTidakCocok = [];
             dataGanda = [];
+            dataPerluTinjau = [];
+            dataNilaiTidakValid = [];
             dataFuzzy = [];
             debugInfo = [];
+            reservedExcelRowIds = new Set();
+            usedExcelRowIds = new Set();
+            manuallySelectedExcelRowIds = new Set();
+            const handledExcelRows = new Set();
+            const reviewCandidateRowIds = new Set();
+            const addMatchedRowScores = (siswa, row, fuzzySimilarity = null) => {
+                for (const score of row.scores || []) {
+                    if (!score.hasValue) continue;
+                    if (score.nilai === null) {
+                        dataNilaiTidakValid.push({
+                            nama_db: siswa.nama_lengkap,
+                            stambuk: siswa.stambuk,
+                            kelas_db: siswa.kelas,
+                            bagian_db: siswa.bagian,
+                            himpunan_db: siswa.himpunan,
+                            nama_excel: row.nama_excel,
+                            bagian_excel: row.bagian_excel,
+                            himpunan_excel: row.himpunan_excel,
+                            mata_pelajaran: score.mata_pelajaran,
+                            nilai_excel: score.nilai_asli,
+                            keterangan: "Nilai bukan angka"
+                        });
+                        continue;
+                    }
+
+                    const item = {
+                        status: "VALID",
+                        kelas_excel: kelasExcel,
+                        bagian_excel: row.bagian_excel,
+                        himpunan_excel: row.himpunan_excel,
+                        nama_excel: row.nama_excel,
+                        nama_db: siswa.nama_lengkap,
+                        stambuk: siswa.stambuk,
+                        kelas_db: siswa.kelas,
+                        bagian_db: siswa.bagian,
+                        himpunan_db: siswa.himpunan,
+                        mata_pelajaran: score.mata_pelajaran,
+                        semester,
+                        tahun_ajaran: tahunAjaran,
+                        nilai: score.nilai,
+                        similarity: fuzzySimilarity,
+                        keterangan: fuzzySimilarity === null
+                            ? "Nama dan identitas cocok"
+                            : `Fuzzy match ${fuzzySimilarity}%`
+                    };
+                    const dupKey = getDuplicateKey(
+                        siswa.stambuk,
+                        score.mata_pelajaran,
+                        semester,
+                        tahunAjaran
+                    );
+                    const isDuplicate = existingDataMap.has(dupKey);
+
+                    if (isDuplicate) {
+                        duplicateData.push({
+                            ...item,
+                            isDuplicate: true,
+                            keterangan: "⚠️ DUPLIKAT - Sudah ada di database"
+                        });
+                    } else if (fuzzySimilarity !== null) {
+                        dataFuzzy.push({ ...item, isDuplicate: false });
+                    } else {
+                        previewData.push(item);
+                        uploadData.push(item);
+                    }
+                }
+            };
+
+            for (const siswa of santriKelas) {
+                let nameKey = namaKey(siswa.nama_lengkap);
+                const sectionKey = bagianKey(siswa.bagian);
+                const hpKey = himpunanKey(siswa.himpunan);
+                let exactRows = getExcelMatches(nameKey, sectionKey, hpKey);
+                if (!exactRows.length) {
+                    const tanpaGelar = siswa.nama_lengkap.replace(/^(dr|drs|h|hj|kh|ny|ust|ustadz)\s+/gi, '').trim();
+                    nameKey = namaKey(tanpaGelar);
+                    exactRows = getExcelMatches(nameKey, sectionKey, hpKey);
+                }
+                exactRows.forEach(row => reservedExcelRowIds.add(row.rowId));
+            }
 
             // Proses setiap santri
             for (const siswa of santriKelas) {
                 const key = namaKey(siswa.nama_lengkap);
-                const rows = excelIndexGlobal.get(key) || [];
+                const sectionKey = bagianKey(siswa.bagian);
+                const hpKey = himpunanKey(siswa.himpunan);
+                const dbKey = `${key}|${hasBagianColumn ? sectionKey : ""}|${hasHimpunanColumn ? hpKey : ""}`;
+                const rows = getExcelMatches(key, sectionKey, hpKey);
 
                 let rowsVariasi = [];
                 if (rows.length === 0) {
                     const tanpaGelar = siswa.nama_lengkap.replace(/^(dr|drs|h|hj|kh|ny|ust|ustadz)\s+/gi, '').trim();
                     const keyTanpaGelar = namaKey(tanpaGelar);
                     if (keyTanpaGelar !== key) {
-                        rowsVariasi = excelIndexGlobal.get(keyTanpaGelar) || [];
+                        rowsVariasi = getExcelMatches(keyTanpaGelar, sectionKey, hpKey);
                     }
                 }
 
                 const allRows = rows.length > 0 ? rows : rowsVariasi;
+
+                if ((dbIndexGlobal.get(dbKey) || []).length > 1) {
+                    allRows.forEach(row => handledExcelRows.add(row.rowId));
+                    dataGanda.push({
+                        type: "database-duplicate",
+                        nama_db: siswa.nama_lengkap,
+                        stambuk: siswa.stambuk,
+                        kelas_db: siswa.kelas,
+                        bagian_db: siswa.bagian,
+                        himpunan_db: siswa.himpunan,
+                        jumlah: (dbIndexGlobal.get(dbKey) || []).length,
+                        data: allRows,
+                        keterangan: "Nama dan kolom identitas yang dipetakan sama pada lebih dari satu santri di database"
+                    });
+                    continue;
+                }
 
                 if (allRows.length === 0) {
                     // Fuzzy matching
                     const cleanedName = siswa.nama_lengkap.replace(/^(dr|drs|h|hj|kh|ny|ust|ustadz)\s+/gi, '').trim();
                     let bestFuzzy = null;
                     let bestScore = 0;
+                    let tiedBest = false;
 
                     for (const [excelKey, excelRowsData] of excelIndexGlobal) {
+                        const candidateRows = excelRowsData.filter(row =>
+                            !usedExcelRowIds.has(row.rowId) &&
+                            !reservedExcelRowIds.has(row.rowId) &&
+                            row.scores.some(score => score.hasValue) &&
+                            (!hasBagianColumn || row.bagianKey === sectionKey) &&
+                            (!hasHimpunanColumn || row.himpunanKey === hpKey)
+                        );
+                        if (!candidateRows.length) continue;
                         const excelName = excelNamaAsli.get(excelKey) || excelKey;
-                        const score = similarity(cleanedName, excelName);
+                        const score = similarity(namaKey(cleanedName), namaKey(excelName));
                         if (score > bestScore && score > 0.7) {
                             bestScore = score;
-                            bestFuzzy = { key: excelKey, data: excelRowsData, name: excelName };
+                            bestFuzzy = { key: excelKey, data: candidateRows, name: excelName };
+                            tiedBest = false;
+                        } else if (score === bestScore && score > 0.7) {
+                            tiedBest = true;
                         }
                     }
 
-                    if (bestFuzzy && bestFuzzy.data.length === 1) {
-                        const nilai = bestFuzzy.data[0].nilai;
-                        if (nilai !== null) {
-                            const dupKey = getDuplicateKey(siswa.stambuk, mataPelajaran, semester, tahunAjaran);
-                            const isDuplicate = existingDataMap.has(dupKey);
+                    if (bestFuzzy && !tiedBest && bestFuzzy.data.length === 1) {
+                        handledExcelRows.add(bestFuzzy.data[0].rowId);
+                        usedExcelRowIds.add(bestFuzzy.data[0].rowId);
+                        addMatchedRowScores(siswa, bestFuzzy.data[0], Math.round(bestScore * 100));
+                        debugInfo.push({
+                            type: 'FUZZY',
+                            db: siswa.nama_lengkap,
+                            excel: bestFuzzy.name,
+                            score: bestScore
+                        });
+                        continue;
+                    }
 
-                            const fuzzyItem = {
-                                nama_db: siswa.nama_lengkap,
-                                stambuk: siswa.stambuk,
-                                kelas_db: siswa.kelas,
-                                nama_excel: bestFuzzy.name,
-                                similarity: Math.round(bestScore * 100),
-                                nilai: nilai,
-                                isDuplicate: isDuplicate,
-                                keterangan: `Fuzzy match ${Math.round(bestScore * 100)}%`
-                            };
-
-                            if (isDuplicate) {
-                                duplicateData.push(fuzzyItem);
-                            } else {
-                                dataFuzzy.push(fuzzyItem);
-                            }
-
-                            debugInfo.push({
-                                type: 'FUZZY',
-                                db: siswa.nama_lengkap,
-                                excel: bestFuzzy.name,
-                                score: bestScore,
-                                duplicate: isDuplicate
-                            });
-                            continue;
+                    const nameOnlyRows = excelIndexGlobal.get(key) || [];
+                    const identityMismatchRows = nameOnlyRows.filter(row =>
+                        ((hasBagianColumn && row.bagianKey !== sectionKey) ||
+                            (hasHimpunanColumn && row.himpunanKey !== hpKey)) &&
+                        !usedExcelRowIds.has(row.rowId) &&
+                        !reservedExcelRowIds.has(row.rowId)
+                    );
+                    if (identityMismatchRows.length) {
+                        identityMismatchRows.forEach(row => reviewCandidateRowIds.add(row.rowId));
+                        const mismatchedFields = [];
+                        if (hasBagianColumn && identityMismatchRows.some(row => row.bagianKey !== sectionKey)) {
+                            mismatchedFields.push("Bagian");
                         }
+                        if (hasHimpunanColumn && identityMismatchRows.some(row => row.himpunanKey !== hpKey)) {
+                            mismatchedFields.push("Himpunan");
+                        }
+                        dataPerluTinjau.push({
+                            type: "identity-mismatch",
+                            nama_db: siswa.nama_lengkap,
+                            stambuk: siswa.stambuk,
+                            kelas_db: siswa.kelas,
+                            bagian_db: siswa.bagian,
+                            himpunan_db: siswa.himpunan,
+                            data: identityMismatchRows,
+                            keterangan: `Nama cocok, tetapi ${mismatchedFields.join(" dan ")} Excel berbeda`
+                        });
+                        continue;
+                    }
+
+                    const similarRows = [];
+                    for (const excelRowsData of excelIndexGlobal.values()) {
+                        for (const row of excelRowsData) {
+                            if (usedExcelRowIds.has(row.rowId) ||
+                                reservedExcelRowIds.has(row.rowId) ||
+                                (hasBagianColumn && row.bagianKey !== sectionKey) ||
+                                (hasHimpunanColumn && row.himpunanKey !== hpKey)) continue;
+                            const score = similarity(key, namaKey(row.nama_excel));
+                            if (score >= 0.5) similarRows.push({ ...row, similarity: Math.round(score * 100) });
+                        }
+                    }
+                    similarRows.sort((a, b) => b.similarity - a.similarity);
+                    if (similarRows.length) {
+                        const candidates = similarRows.slice(0, 5);
+                        candidates.forEach(row => reviewCandidateRowIds.add(row.rowId));
+                        dataPerluTinjau.push({
+                            type: "name-similarity",
+                            nama_db: siswa.nama_lengkap,
+                            stambuk: siswa.stambuk,
+                            kelas_db: siswa.kelas,
+                            bagian_db: siswa.bagian,
+                            himpunan_db: siswa.himpunan,
+                            data: candidates,
+                            keterangan: "Nama mirip; konfirmasi kandidat sebelum upload"
+                        });
+                        continue;
                     }
 
                     tidakDiExcel.push({
                         nama_db: siswa.nama_lengkap,
                         stambuk: siswa.stambuk,
                         kelas_db: siswa.kelas,
+                        bagian_db: siswa.bagian,
+                        himpunan_db: siswa.himpunan,
                         keterangan: "Santri aktif tidak ditemukan di Excel"
                     });
                     debugInfo.push({
@@ -1250,119 +1934,87 @@
                 }
 
                 if (allRows.length > 1) {
+                    allRows.forEach(row => handledExcelRows.add(row.rowId));
                     dataGanda.push({
+                        type: "excel-duplicate",
                         nama_db: siswa.nama_lengkap,
                         stambuk: siswa.stambuk,
                         kelas_db: siswa.kelas,
+                        bagian_db: siswa.bagian,
+                        himpunan_db: siswa.himpunan,
                         jumlah: allRows.length,
                         data: allRows,
-                        keterangan: "Nama muncul lebih dari satu kali di Excel"
+                        keterangan: "Nama dan kolom identitas yang dipetakan muncul lebih dari satu kali di Excel"
                     });
                     continue;
                 }
 
-                const nilai = allRows[0].nilai;
-                if (nilai === null) {
-                    dataGanda.push({
-                        nama_db: siswa.nama_lengkap,
-                        stambuk: siswa.stambuk,
-                        kelas_db: siswa.kelas,
-                        jumlah: 1,
-                        data: allRows,
-                        keterangan: "Nilai kosong atau tidak valid"
-                    });
-                    continue;
-                }
-
-                const item = {
-                    status: "VALID",
-                    kelas_excel: kelasExcel,
-                    nama_excel: allRows[0].nama_excel,
-                    nama_db: siswa.nama_lengkap,
-                    stambuk: siswa.stambuk,
-                    kelas_db: siswa.kelas,
-                    mata_pelajaran: mataPelajaran,
-                    semester,
-                    tahun_ajaran: tahunAjaran,
-                    nilai,
-                    keterangan: "Nama cocok"
-                };
-
-                const dupKey = getDuplicateKey(siswa.stambuk, mataPelajaran, semester, tahunAjaran);
-                const isDuplicate = existingDataMap.has(dupKey);
-
-                if (isDuplicate) {
-                    duplicateData.push({
-                        ...item,
-                        keterangan: "⚠️ DUPLIKAT - Sudah ada di database"
-                    });
-                } else {
-                    previewData.push(item);
-                    uploadData.push(item);
-                }
+                handledExcelRows.add(allRows[0].rowId);
+                usedExcelRowIds.add(allRows[0].rowId);
+                addMatchedRowScores(siswa, allRows[0]);
             }
 
             // Cek nama Excel yang tidak cocok
-            for (const [key, rows] of excelIndexGlobal) {
-                let found = false;
-                for (const s of santriKelas) {
-                    const k = namaKey(s.nama_lengkap);
-                    if (k === key) { found = true; break; }
-                }
-                if (!found) {
-                    let isFuzzy = false;
-                    for (const f of [...dataFuzzy, ...duplicateData]) {
-                        if (namaKey(f.nama_excel) === key) { isFuzzy = true; break; }
-                    }
-                    if (!isFuzzy) {
-                        for (const r of rows) {
-                            excelTidakCocok.push({
-                                nama_excel: r.nama_excel,
-                                nilai: r.nilai,
-                                keterangan: "Nama tidak ditemukan pada santri aktif kelas ini"
-                            });
-                        }
-                    }
+            for (const rows of excelIndexGlobal.values()) {
+                for (const row of rows) {
+                    if (handledExcelRows.has(row.rowId) || reviewCandidateRowIds.has(row.rowId)) continue;
+                    excelTidakCocok.push({
+                        nama_excel: row.nama_excel,
+                        bagian_excel: row.bagian_excel,
+                        himpunan_excel: row.himpunan_excel,
+                        mata_pelajaran: row.scores.map(score => score.mata_pelajaran).join(", "),
+                        nilai: row.nilai,
+                        keterangan: "Tidak ditemukan pasangan aktif dengan identitas yang dipilih"
+                    });
                 }
             }
 
             currentPage = 1;
             renderPreview();
             renderSelisih();
+            renderMapelDetection();
             updateUploadButton();
 
             // Debug info
             const debugEl = $("debugContent");
             let debugText = "=== DEBUG MATCHING ===\n\n";
             debugText += `Total santri aktif di kelas: ${santriKelas.length}\n`;
+            debugText += `Kolom HP Excel: ${hasHimpunanColumn ? clean(excelRows[0][colHimpunan]) : "Tidak digunakan"}\n`;
             debugText += `Total data Excel: ${excelRows.length - 1}\n`;
             debugText += `Siap upload: ${uploadData.length}\n`;
             debugText += `Duplikat: ${duplicateData.length}\n`;
             debugText += `Fuzzy: ${dataFuzzy.length}\n`;
+            debugText += `Kandidat perlu ditinjau: ${dataPerluTinjau.length}\n`;
+            debugText += `Nilai tidak valid: ${dataNilaiTidakValid.length}\n`;
             debugText += `Tidak ditemukan: ${tidakDiExcel.length}\n`;
             debugText += `Excel tidak cocok: ${excelTidakCocok.length}\n\n`;
 
             debugText += "--- DAFTAR NAMA DATABASE VS EXCEL ---\n";
             for (const s of santriKelas) {
                 const key = namaKey(s.nama_lengkap);
-                const found = excelIndexGlobal.has(key);
+                const matchingRows = getExcelMatches(key, bagianKey(s.bagian), himpunanKey(s.himpunan));
+                const found = matchingRows.length > 0;
                 const isFuzzy = [...dataFuzzy, ...duplicateData].some(f => f.nama_db === s.nama_lengkap);
                 const isDup = duplicateData.some(d => d.nama_db === s.nama_lengkap);
-                let status = found ? "✅ COCOK" : (isFuzzy ? (isDup ? "🟠 DUPLIKAT" : "🟣 FUZZY") : "❌ TIDAK");
-                let excelName = found ? (excelIndexGlobal.get(key)?.[0]?.nama_excel || '(ada)') :
+                const isAmbiguous = dataGanda.some(d => d.stambuk === s.stambuk);
+                const needsReview = dataPerluTinjau.some(d => d.stambuk === s.stambuk);
+                let status = isAmbiguous ? "⚠️ AMBIGU" : (found ? "✅ COCOK" :
+                    (needsReview ? "⚠️ IDENTITAS BEDA" : (isFuzzy ? (isDup ? "🟠 DUPLIKAT" : "🟣 FUZZY") : "❌ TIDAK")));
+                let excelName = found ? (matchingRows[0]?.nama_excel || '(ada)') :
                     (isFuzzy ? [...dataFuzzy, ...duplicateData].find(f => f.nama_db === s.nama_lengkap)?.nama_excel ||
                         '(fuzzy)' : '(tidak ada)');
-                debugText += `${s.nama_lengkap} → ${excelName} (${status})\n`;
+                debugText += `${s.nama_lengkap} | ${s.bagian || '-'} | HP ${s.himpunan || '-'} → ${excelName} (${status})\n`;
             }
 
             debugEl.textContent = debugText;
 
             setStatus(
-                `Preview selesai. Kelas: <strong>${escapeHtml(kelasExcel)}</strong>.
-            Santri aktif: <strong>${santriKelas.length}</strong>.
-            Siap upload: <strong>${uploadData.length}</strong>.
-            Duplikat: <strong>${duplicateData.length}</strong>.
-            Fuzzy: <strong>${dataFuzzy.length}</strong>.`,
+                `Preview selesai. Kelas: <strong>${escapeHtml(kelasExcel)}</strong>.<br>` +
+                `Santri aktif: <strong>${santriKelas.length}</strong>; siap upload: <strong>${uploadData.length}</strong>.<br>` +
+                `Nama ganda: <strong>${dataGanda.length}</strong>; perlu ditinjau: <strong>${dataPerluTinjau.length}</strong>; ` +
+                `nilai tidak valid: <strong>${dataNilaiTidakValid.length}</strong>.<br>` +
+                `Tidak ditemukan di Excel: <strong>${tidakDiExcel.length}</strong>; Excel tidak cocok: <strong>${excelTidakCocok.length}</strong>; ` +
+                `sudah ada di database: <strong>${duplicateData.length}</strong>; fuzzy: <strong>${dataFuzzy.length}</strong>.`,
                 "success"
             );
         }
@@ -1372,12 +2024,50 @@
             let totalData = uploadData.length;
             if (includeFuzzy) totalData += dataFuzzy.length;
 
-            $("btnUpload").disabled = totalData === 0;
+            $("btnUpload").disabled = !importSemesterReady || totalData === 0;
             if (totalData > 0) {
                 $("btnUpload").textContent = `Upload ke Supabase (${totalData} data)`;
             } else {
                 $("btnUpload").textContent = "Upload ke Supabase";
             }
+        }
+
+        function renderMapelDetection() {
+            const card = $("mapelDetectionCard");
+            const tbody = $("mapelDetectionBody");
+            const eligibleColumns = getEligibleMapelColumns();
+            if (!eligibleColumns.length) {
+                card.classList.add("hidden");
+                tbody.innerHTML = "";
+                return;
+            }
+
+            card.classList.remove("hidden");
+            const threshold = updateMapelSelectionThreshold();
+            tbody.innerHTML = eligibleColumns.map(column => {
+                const mapel = column.mata_pelajaran;
+                const already = existingMapelCounts.get(norm(mapel)) ||
+                    duplicateData.filter(item => item.mata_pelajaran === mapel).length;
+                const pending = uploadData.filter(item => item.mata_pelajaran === mapel).length +
+                    dataFuzzy.filter(item => item.mata_pelajaran === mapel).length;
+                const invalid = dataNilaiTidakValid.filter(item => item.mata_pelajaran === mapel).length;
+                const status = column.alreadyInDatabase
+                    ? "Sudah masuk untuk kelas ini; dilewati otomatis"
+                    : threshold === null || column.excelCount < threshold
+                        ? "Belum ujian; nilai belum mencapai batas 50%"
+                        : pending
+                            ? "Belum masuk; siap diimpor"
+                            : "Belum ada nilai cocok untuk diimpor";
+
+                return `<tr>
+                    <td>${escapeHtml(mapel)}</td>
+                    <td>${column.excelCount}</td>
+                    <td>${already}</td>
+                    <td>${pending}</td>
+                    <td>${invalid}</td>
+                    <td>${escapeHtml(status)}</td>
+                </tr>`;
+            }).join("");
         }
 
         // --- RENDER PREVIEW ---
@@ -1393,10 +2083,14 @@
                 tr.innerHTML = `
                     <td><span class="status-valid">✅ UPLOAD</span></td>
                     <td>${escapeHtml(item.kelas_excel)}</td>
+                    <td>${escapeHtml(item.bagian_excel || "-")}</td>
+                    <td>${escapeHtml(item.himpunan_excel || "-")}</td>
                     <td>${escapeHtml(item.nama_excel)}</td>
                     <td>${escapeHtml(item.nama_db)}</td>
                     <td>${escapeHtml(item.stambuk)}</td>
                     <td>${escapeHtml(item.kelas_db)}</td>
+                    <td>${escapeHtml(item.bagian_db || "-")}</td>
+                    <td>${escapeHtml(item.himpunan_db || "-")}</td>
                     <td>${escapeHtml(item.mata_pelajaran)}</td>
                     <td>${item.semester ?? ""}</td>
                     <td>${escapeHtml(item.tahun_ajaran)}</td>
@@ -1426,6 +2120,8 @@
             $("dataTidakDiExcel").textContent = tidakDiExcel.length;
             $("dataExcelTidakCocok").textContent = excelTidakCocok.length;
             $("dataGanda").textContent = dataGanda.length;
+            $("dataPerluTinjau").textContent = dataPerluTinjau.length;
+            $("dataNilaiTidakValid").textContent = dataNilaiTidakValid.length;
             $("dataFuzzy").textContent = dataFuzzy.length;
             $("dataDuplicate").textContent = duplicateData.length;
 
@@ -1434,6 +2130,8 @@
             document.getElementById('badgeTidak').textContent = tidakDiExcel.length;
             document.getElementById('badgeTidakCocok').textContent = excelTidakCocok.length;
             document.getElementById('badgeGanda').textContent = dataGanda.length;
+            document.getElementById('badgeReview').textContent = dataPerluTinjau.length;
+            document.getElementById('badgeInvalid').textContent = dataNilaiTidakValid.length;
 
             const includeFuzzy = $("includeFuzzy").checked;
             const totalUpload = uploadData.length + (includeFuzzy ? dataFuzzy.length : 0);
@@ -1449,6 +2147,10 @@
                 &nbsp;
                 <span class="badge badge-yellow">Ganda: ${dataGanda.length}</span>
                 &nbsp;
+                <span class="badge badge-purple">Perlu ditinjau: ${dataPerluTinjau.length}</span>
+                &nbsp;
+                <span class="badge badge-red">Nilai tidak valid: ${dataNilaiTidakValid.length}</span>
+                &nbsp;
                 <span class="badge badge-red">Excel tidak cocok: ${excelTidakCocok.length}</span>
                 &nbsp;
                 <span style="font-weight:bold;color:#0d9488;">Total upload: ${totalUpload}</span>
@@ -1456,44 +2158,82 @@
 
             renderTableBody('duplicateBody', duplicateData, (x, i) =>
                 `<td>${i + 1}</td><td>${escapeHtml(x.nama_db)}</td>
-                 <td>${escapeHtml(x.stambuk)}</td><td>${escapeHtml(x.kelas_db)}</td>
-                 <td>${x.nilai ?? ""}</td>
+                 <td>${escapeHtml(x.stambuk)}</td><td>${escapeHtml(x.kelas_db)}</td><td>${escapeHtml(x.bagian_db || "-")}</td>
+                 <td>${escapeHtml(x.himpunan_db || "-")}</td><td>${escapeHtml(x.mata_pelajaran)}</td><td>${x.nilai ?? ""}</td>
                  <td>${escapeHtml(x.keterangan)}</td>`,
                 'Tidak ada data duplikat.',
-                6
+                9
             );
 
             renderTableBody('fuzzyBody', dataFuzzy, (x, i) =>
                 `<td>${i + 1}</td><td>${escapeHtml(x.nama_db)}</td>
-                 <td>${escapeHtml(x.stambuk)}</td><td>${escapeHtml(x.kelas_db)}</td>
-                 <td>${escapeHtml(x.nama_excel)}</td>
+                 <td>${escapeHtml(x.stambuk)}</td><td>${escapeHtml(x.kelas_db)}</td><td>${escapeHtml(x.bagian_db || "-")}</td>
+                 <td>${escapeHtml(x.himpunan_db || "-")}</td><td>${escapeHtml(x.nama_excel)}</td>
+                 <td>${escapeHtml(x.himpunan_excel || "-")}</td><td>${escapeHtml(x.mata_pelajaran)}</td>
                  <td>${x.similarity}%</td>
                  <td>${x.nilai ?? ""}</td>`,
                 'Tidak ada fuzzy match.',
-                7
+                11
             );
 
             renderTableBody('tidakDiExcelBody', tidakDiExcel, (x, i) =>
                 `<td>${i + 1}</td><td>${escapeHtml(x.nama_db)}</td>
-                 <td>${escapeHtml(x.stambuk)}</td><td>${escapeHtml(x.kelas_db)}</td>
-                 <td>${escapeHtml(x.keterangan)}</td>`,
+                 <td>${escapeHtml(x.stambuk)}</td><td>${escapeHtml(x.kelas_db)}</td><td>${escapeHtml(x.bagian_db || "-")}</td>
+                 <td>${escapeHtml(x.himpunan_db || "-")}</td><td>${escapeHtml(x.keterangan)}</td>`,
                 'Semua santri aktif ditemukan di Excel.',
-                5
+                7
             );
 
             renderTableBody('excelTidakCocokBody', excelTidakCocok, (x, i) =>
-                `<td>${i + 1}</td><td>${escapeHtml(x.nama_excel)}</td>
-                 <td>${x.nilai ?? ""}</td><td>${escapeHtml(x.keterangan)}</td>`,
+                `<td>${i + 1}</td><td>${escapeHtml(x.bagian_excel || "-")}</td>
+                 <td>${escapeHtml(x.himpunan_excel || "-")}</td><td>${escapeHtml(x.nama_excel)}</td>
+                 <td>${escapeHtml(x.mata_pelajaran || "-")}</td><td>${x.nilai ?? ""}</td><td>${escapeHtml(x.keterangan)}</td>`,
                 'Tidak ada nama Excel yang tidak cocok.',
-                4
+                7
             );
 
             renderTableBody('gandaBody', dataGanda, (x, i) => {
-                const detail = x.data.map(r => `${escapeHtml(r.nama_excel)} = ${r.nilai ?? "-"}`).join("<br>");
+                const detail = x.data.map(r => {
+                    const label = `${escapeHtml(r.bagian_excel || "-")} / HP ${escapeHtml(r.himpunan_excel || "-")} / ` +
+                        `${escapeHtml(r.nama_excel)} / ${escapeHtml(formatExcelScores(r))}`;
+                    if (x.type !== "excel-duplicate") return label;
+                    const disabled = usedExcelRowIds.has(r.rowId) || manuallySelectedExcelRowIds.has(r.rowId);
+                    return `<button type="button" class="btn-blue" data-manual-match-source="duplicate"
+                                data-entry-index="${i}" data-row-id="${r.rowId}" ${disabled ? "disabled" : ""}>
+                                Pilih ${label}
+                            </button>`;
+                }).join("<br>");
+                return `<td>${i + 1}</td><td>${escapeHtml(x.nama_db)}</td>
+                        <td>${escapeHtml(x.stambuk)}</td><td>${escapeHtml(x.kelas_db)}</td><td>${escapeHtml(x.bagian_db || "-")}</td>
+                        <td>${escapeHtml(x.himpunan_db || "-")}</td><td>${x.jumlah}</td><td>${detail}</td><td>${escapeHtml(x.keterangan)}</td>`;
+            }, 'Tidak ada nama ganda yang perlu dipilih.', 9);
+
+            renderTableBody('reviewBody', dataPerluTinjau, (x, i) => {
+                const choices = x.data.map(r => {
+                    const score = r.similarity === undefined ? "" : ` (${r.similarity}%)`;
+                    const label = `${escapeHtml(r.bagian_excel || "-")} / HP ${escapeHtml(r.himpunan_excel || "-")} / ` +
+                        `${escapeHtml(r.nama_excel)} / ${escapeHtml(formatExcelScores(r))}${score}`;
+                    const disabled = usedExcelRowIds.has(r.rowId) || manuallySelectedExcelRowIds.has(r.rowId);
+                    return `<button type="button" class="btn-blue" data-manual-match-source="review"
+                                data-entry-index="${i}" data-row-id="${r.rowId}" ${disabled ? "disabled" : ""}>
+                                Cocokkan ${label}
+                            </button>`;
+                }).join("<br>");
                 return `<td>${i + 1}</td><td>${escapeHtml(x.nama_db)}</td>
                         <td>${escapeHtml(x.stambuk)}</td><td>${escapeHtml(x.kelas_db)}</td>
-                        <td>${x.jumlah}</td><td>${detail}</td><td>${escapeHtml(x.keterangan)}</td>`;
-            }, 'Tidak ada nama ganda.', 7);
+                        <td>${escapeHtml(x.bagian_db || "-")}</td>
+                        <td>${escapeHtml(x.himpunan_db || "-")}</td>
+                        <td><span>${escapeHtml(x.keterangan)}</span><br>${choices}</td>`;
+            }, 'Tidak ada kandidat yang perlu ditinjau.', 7);
+
+            renderTableBody('invalidBody', dataNilaiTidakValid, (x, i) =>
+                `<td>${i + 1}</td><td>${escapeHtml(x.bagian_excel || "-")}</td>
+                 <td>${escapeHtml(x.himpunan_excel || "-")}</td><td>${escapeHtml(x.nama_excel)}</td>
+                 <td>${escapeHtml(x.mata_pelajaran || "-")}</td><td>${escapeHtml(x.nilai_excel || "-")}</td>
+                 <td>${escapeHtml(x.keterangan)}</td>`,
+                'Tidak ada nilai mapel berisi teks atau bukan angka.',
+                7
+            );
 
             updateUploadButton();
         }
@@ -1527,6 +2267,113 @@
                 tbody.appendChild(tr);
             }
         }
+
+        function selectManualExcelMatch(source, entryIndex, rowId) {
+            const entries = source === "duplicate" ? dataGanda : dataPerluTinjau;
+            const entry = entries[entryIndex];
+            const candidate = entry?.data.find(row => row.rowId === rowId);
+            if (!entry || !candidate) {
+                setStatus("Pilihan tidak ditemukan. Buat ulang preview sebelum memilih.", "error");
+                return;
+            }
+            if (usedExcelRowIds.has(rowId) || manuallySelectedExcelRowIds.has(rowId)) {
+                setStatus("Baris Excel ini sudah dipakai untuk pencocokan lain.", "error");
+                return;
+            }
+            if (!(candidate.scores || []).some(score => score.hasValue)) {
+                setStatus("Baris Excel yang dipilih tidak berisi nilai mata pelajaran.", "error");
+                return;
+            }
+
+            const semester = parseInt($("semester").value);
+            const tahunAjaran = clean($("tahunAjaran").value);
+            manuallySelectedExcelRowIds.add(rowId);
+            usedExcelRowIds.add(rowId);
+            let addedCount = 0;
+            let duplicateCount = 0;
+            for (const score of candidate.scores || []) {
+                if (!score.hasValue) continue;
+                if (score.nilai === null) {
+                    dataNilaiTidakValid.push({
+                        nama_db: entry.nama_db,
+                        stambuk: entry.stambuk,
+                        kelas_db: entry.kelas_db,
+                        bagian_db: entry.bagian_db,
+                        himpunan_db: entry.himpunan_db,
+                        nama_excel: candidate.nama_excel,
+                        bagian_excel: candidate.bagian_excel,
+                        himpunan_excel: candidate.himpunan_excel,
+                        mata_pelajaran: score.mata_pelajaran,
+                        nilai_excel: score.nilai_asli,
+                        keterangan: "Nilai bukan angka"
+                    });
+                    continue;
+                }
+
+                const item = {
+                    status: "VALID",
+                    kelas_excel: clean($("kelasExcel").value),
+                    bagian_excel: candidate.bagian_excel,
+                    himpunan_excel: candidate.himpunan_excel,
+                    nama_excel: candidate.nama_excel,
+                    nama_db: entry.nama_db,
+                    stambuk: entry.stambuk,
+                    kelas_db: entry.kelas_db,
+                    bagian_db: entry.bagian_db,
+                    himpunan_db: entry.himpunan_db,
+                    mata_pelajaran: score.mata_pelajaran,
+                    semester,
+                    tahun_ajaran: tahunAjaran,
+                    nilai: score.nilai,
+                    keterangan: source === "duplicate"
+                        ? "Nama ganda; nilai dipilih manual"
+                        : entry.type === "identity-mismatch"
+                            ? "Bagian atau Himpunan berbeda; kecocokan dikonfirmasi manual"
+                            : "Nama mirip; kecocokan dikonfirmasi manual"
+                };
+                const dupKey = getDuplicateKey(item.stambuk, item.mata_pelajaran, semester, tahunAjaran);
+                if (existingDataMap.has(dupKey)) {
+                    duplicateData.push({
+                        ...item,
+                        keterangan: "⚠️ DUPLIKAT - Sudah ada di database"
+                    });
+                    duplicateCount++;
+                } else {
+                    previewData.push(item);
+                    uploadData.push(item);
+                    addedCount++;
+                }
+            }
+
+            for (const otherRow of entry.data) {
+                if (otherRow.rowId === rowId) continue;
+                excelTidakCocok.push({
+                    nama_excel: otherRow.nama_excel,
+                    bagian_excel: otherRow.bagian_excel,
+                    mata_pelajaran: (otherRow.scores || []).map(score => score.mata_pelajaran).join(", "),
+                    nilai: otherRow.nilai,
+                    keterangan: "Baris alternatif tidak dipilih secara manual"
+                });
+            }
+            entries.splice(entryIndex, 1);
+            currentPage = Math.max(1, Math.ceil(previewData.length / PER_PAGE));
+            renderPreview();
+            renderSelisih();
+            renderMapelDetection();
+            setStatus(`Pilihan ${escapeHtml(candidate.nama_excel)}: ${addedCount} nilai baru, ${duplicateCount} sudah ada di database.`, "success");
+        }
+
+        ["gandaBody", "reviewBody"].forEach(elementId => {
+            $(elementId).addEventListener("click", event => {
+                const button = event.target.closest("[data-manual-match-source]");
+                if (!button) return;
+                selectManualExcelMatch(
+                    button.dataset.manualMatchSource,
+                    parseInt(button.dataset.entryIndex),
+                    parseInt(button.dataset.rowId)
+                );
+            });
+        });
 
         // --- TAB ---
         document.getElementById('selisihTabs').addEventListener('click', function(e) {
@@ -1566,14 +2413,24 @@
 
         // --- CEK DUPLIKAT ---
         $("btnCekDuplikat").onclick = async () => {
-            const mapel = clean($("mataPelajaran").value);
+            const semesterSetting = await syncImportSemesterSetting();
+            if (semesterSetting.error) {
+                return await showAlert({
+                    icon: '❌',
+                    title: 'Default Semester Tidak Tersedia',
+                    message: `Pengecekan dibatalkan. ${escapeHtml(semesterSetting.error.message || semesterSetting.error)}`
+                });
+            }
+            const mapels = getEligibleMapelColumns().length
+                ? getEligibleMapelColumns().map(column => column.mata_pelajaran)
+                : getSelectedMapelColumns().map(column => column.mata_pelajaran);
             const semester = parseInt($("semester").value);
             const tahun = clean($("tahunAjaran").value);
 
-            if (!mapel) return await showAlert({
+            if (!mapels.length) return await showAlert({
                 icon: '⚠️',
                 title: 'Peringatan',
-                message: 'Isi mata pelajaran terlebih dahulu.'
+                message: 'Pilih kolom mata pelajaran atau isi mapel manual terlebih dahulu.'
             });
             if (!tahun) return await showAlert({
                 icon: '⚠️',
@@ -1581,12 +2438,20 @@
                 message: 'Isi tahun ajaran terlebih dahulu.'
             });
 
-            await checkExistingData(mapel, semester, tahun);
-            await showAlert({
-                icon: '📋',
-                title: 'Cek Duplikat Selesai',
-                message: `Ditemukan <strong>${existingDataMap.size}</strong> data existing untuk:\n\n📚 Mata Pelajaran: ${mapel}\n📅 Semester: ${semester}\n📆 Tahun Ajaran: ${tahun}`
-            });
+            try {
+                if (detectedMapelColumns.length) {
+                    if (!await refreshDetectedMapelExistingStatus()) return;
+                } else {
+                    await checkExistingData(mapels, semester, tahun);
+                }
+                await showAlert({
+                    icon: '📋',
+                    title: 'Cek Duplikat Selesai',
+                    message: `Ditemukan <strong>${existingDataMap.size}</strong> nilai existing pada <strong>${existingMapelSet.size}</strong> mapel untuk kelas, semester ${semester}, tahun ajaran ${escapeHtml(tahun)}. Mapel yang sudah masuk sekarang dikunci agar tidak dipilih ulang.`
+                });
+            } catch (e) {
+                console.error(e);
+            }
         };
 
         // --- MANUAL SEARCH ---
@@ -1616,7 +2481,7 @@
             let foundDb = false;
             for (const s of santriAktif) {
                 if (namaKey(s.nama_lengkap) === queryKey || s.nama_lengkap.toLowerCase().includes(query.toLowerCase())) {
-                    html += `✅ ${s.nama_lengkap} | ${s.stambuk} | ${s.kelas}\n`;
+                    html += `✅ ${s.nama_lengkap} | ${s.stambuk} | ${s.kelas} | Bagian: ${s.bagian || '-'} | HP: ${s.himpunan || '-'}\n`;
                     foundDb = true;
                 }
             }
@@ -1627,7 +2492,7 @@
             for (const [key, rows] of excelIndexGlobal) {
                 for (const r of rows) {
                     if (namaKey(r.nama_excel) === queryKey || r.nama_excel.toLowerCase().includes(query.toLowerCase())) {
-                        html += `📄 ${r.nama_excel} | Nilai: ${r.nilai ?? "(kosong)"}\n`;
+                        html += `📄 ${r.nama_excel} | Bagian: ${r.bagian_excel || '-'} | HP: ${r.himpunan_excel || '-'} | ${formatExcelScores(r)}\n`;
                         foundExcel = true;
                     }
                 }
@@ -1636,18 +2501,28 @@
 
             html += "\n=== STATUS ===\n";
             let matched = false;
+            const hasBagianColumn = $("colBagian").value !== "";
+            const hasHimpunanColumn = $("colHimpunan").value !== "";
             for (const s of santriAktif) {
                 if (namaKey(s.nama_lengkap) === queryKey) {
-                    const inExcel = excelIndexGlobal.has(queryKey);
+                    const inExcel = (excelIndexGlobal.get(queryKey) || []).some(row =>
+                        (!hasBagianColumn || row.bagianKey === bagianKey(s.bagian)) &&
+                        (!hasHimpunanColumn || row.himpunanKey === himpunanKey(s.himpunan))
+                    );
                     const isFuzzy = [...dataFuzzy, ...duplicateData].some(f => f.nama_db === s.nama_lengkap);
                     const isDup = duplicateData.some(d => d.nama_db === s.nama_lengkap);
+                    const needsReview = dataPerluTinjau.find(d => d.stambuk === s.stambuk);
                     if (inExcel) {
-                        const isDupCheck = existingDataMap.has(getDuplicateKey(s.stambuk, clean($("mataPelajaran").value),
-                            parseInt($("semester").value), clean($("tahunAjaran").value)));
-                        html += `✅ ${s.nama_lengkap} → COCOK di Excel${isDupCheck ? ' (⚠️ DUPLIKAT)' : ''}\n`;
+                        const mapels = getSelectedMapelColumns().map(column => column.mata_pelajaran);
+                        const duplicates = mapels.filter(mapel => existingDataMap.has(getDuplicateKey(
+                            s.stambuk, mapel, parseInt($("semester").value), clean($("tahunAjaran").value)
+                        )));
+                        html += `✅ ${s.nama_lengkap} → COCOK di Excel${duplicates.length ? ` (⚠️ SUDAH ADA: ${duplicates.join(", ")})` : ''}\n`;
                     } else if (isFuzzy) {
                         const f = [...dataFuzzy, ...duplicateData].find(f => f.nama_db === s.nama_lengkap);
                         html += `🟣 ${s.nama_lengkap} → FUZZY: ${f?.nama_excel} (${f?.similarity}%)${isDup ? ' (⚠️ DUPLIKAT)' : ''}\n`;
+                    } else if (needsReview) {
+                        html += `⚠️ ${s.nama_lengkap} → PERLU DITINJAU: ${needsReview.keterangan}\n`;
                     } else {
                         html += `❌ ${s.nama_lengkap} → TIDAK DITEMUKAN\n`;
                     }
@@ -1669,6 +2544,23 @@
 
         // --- UPLOAD ---
         async function uploadDataToSupabase() {
+            const semesterSetting = await syncImportSemesterSetting();
+            if (semesterSetting.error) {
+                resetPreviewData();
+                return await showAlert({
+                    icon: '❌',
+                    title: 'Default Semester Tidak Tersedia',
+                    message: `Upload dibatalkan. ${escapeHtml(semesterSetting.error.message || semesterSetting.error)}`
+                });
+            }
+            if (semesterSetting.changed) {
+                return await showAlert({
+                    icon: '⚠️',
+                    title: 'Default Semester Berubah',
+                    message: 'Preview lama sudah dibatalkan karena admin mengubah semester default. Silakan buat preview ulang.'
+                });
+            }
+
             const includeFuzzy = $("includeFuzzy").checked;
             const skipDup = $("skipDuplicate").checked;
 
@@ -1677,7 +2569,7 @@
                 for (const f of dataFuzzy) {
                     allUpload.push({
                         stambuk: f.stambuk,
-                        mata_pelajaran: clean($("mataPelajaran").value),
+                        mata_pelajaran: f.mata_pelajaran,
                         semester: parseInt($("semester").value),
                         tahun_ajaran: clean($("tahunAjaran").value),
                         nilai: f.nilai,
@@ -1694,16 +2586,49 @@
                 });
             }
 
-            const mapel = clean($("mataPelajaran").value);
+            const mapels = Array.from(new Set(allUpload.map(item => item.mata_pelajaran)));
             const semester = parseInt($("semester").value);
             const tahun = clean($("tahunAjaran").value);
             const kelas = clean($("kelasExcel").value);
 
-            // Filter duplikat jika skipDuplicate aktif
+            // Recheck mapel for this class immediately before the import.
             let finalUpload = allUpload;
             let skippedCount = 0;
+            try {
+                await checkExistingData(
+                    getEligibleMapelColumns().length
+                        ? getEligibleMapelColumns().map(column => column.mata_pelajaran)
+                        : mapels,
+                    semester,
+                    tahun
+                );
+            } catch (e) {
+                console.error(e);
+                await showAlert({
+                    icon: '❌',
+                    title: 'Gagal Cek Duplikat',
+                    message: `Data tidak diupload karena pengecekan duplikat gagal:\n\n${escapeHtml(e.message)}`
+                });
+                return;
+            }
+
+            applyDetectedMapelDatabaseStatus();
+            mapelExistingCheckReady = true;
+            renderMapelColumnList();
+            renderMapelDetection();
+            const alreadyEnteredMapels = mapels.filter(mapel => existingMapelSet.has(norm(mapel)));
+            if (alreadyEnteredMapels.length) {
+                resetPreviewData();
+                renderMapelColumnList();
+                renderMapelDetection();
+                return await showAlert({
+                    icon: '⚠️',
+                    title: 'Mapel Sudah Masuk',
+                    message: `Upload dibatalkan karena mapel berikut sudah tercatat untuk kelas, semester, dan tahun ajaran ini: ${alreadyEnteredMapels.map(escapeHtml).join(", ")}. Mapel dikunci dan preview perlu dibuat ulang.`
+                });
+            }
+
             if (skipDup) {
-                await checkExistingData(mapel, semester, tahun);
                 finalUpload = allUpload.filter(x => {
                     const key = getDuplicateKey(x.stambuk, x.mata_pelajaran, x.semester, x.tahun_ajaran);
                     return !existingDataMap.has(key);
@@ -1723,7 +2648,7 @@
             const confirmMsg =
                 `📋 <strong>Konfirmasi Upload</strong>\n\n` +
                 `🏫 Kelas: <span class="highlight">${kelas}</span>\n` +
-                `📚 Mata Pelajaran: <span class="highlight">${mapel}</span>\n` +
+                `📚 Mata Pelajaran (${mapels.length}): <span class="highlight">${mapels.map(escapeHtml).join(", ")}</span>\n` +
                 `📅 Semester: <span class="highlight">${semester}</span>\n` +
                 `📆 Tahun Ajaran: <span class="highlight">${tahun}</span>\n\n` +
                 `📊 Total data: <strong>${allUpload.length}</strong>\n` +
@@ -1740,6 +2665,18 @@
             });
 
             if (!confirmed) return;
+
+            const latestSemesterSetting = await syncImportSemesterSetting();
+            if (latestSemesterSetting.error || latestSemesterSetting.changed) {
+                resetPreviewData();
+                return await showAlert({
+                    icon: latestSemesterSetting.error ? '❌' : '⚠️',
+                    title: latestSemesterSetting.error ? 'Default Semester Tidak Tersedia' : 'Default Semester Berubah',
+                    message: latestSemesterSetting.error
+                        ? `Upload dibatalkan. ${escapeHtml(latestSemesterSetting.error.message || latestSemesterSetting.error)}`
+                        : 'Upload dibatalkan karena semester default admin berubah. Silakan buat preview ulang.'
+                });
+            }
 
             $("btnUpload").disabled = true;
 
@@ -1770,11 +2707,12 @@
                     message: `🎉 <strong>Import nilai berhasil!</strong>\n\n` +
                         `📊 Total data baru: <span class="success-text">${finalUpload.length}</span>\n` +
                         `⏭️ Skip duplikat: <span class="warning-text">${skippedCount}</span>\n` +
-                        `📚 Mata Pelajaran: <span class="highlight">${mapel}</span>\n` +
+                        `📚 Mata Pelajaran (${mapels.length}): <span class="highlight">${mapels.map(escapeHtml).join(", ")}</span>\n` +
                         `📅 Semester: <span class="highlight">${semester}</span>\n` +
                         `📆 Tahun Ajaran: <span class="highlight">${tahun}</span>`
                 });
 
+                previewData = [];
                 uploadData = [];
                 dataFuzzy = [];
                 duplicateData = [];
@@ -1783,10 +2721,11 @@
                 setStatus("Import selesai. Data berhasil dimasukkan ke nilai1.", "success");
                 renderSelisih();
                 renderPreview();
+                $("mapelDetectionCard").classList.add("hidden");
             } catch (e) {
                 console.error(e);
                 setStatus("Upload gagal: " + escapeHtml(e.message), "error");
-                $("btnUpload").disabled = false;
+                updateUploadButton();
                 await showAlert({
                     icon: '❌',
                     title: 'Upload Gagal',
@@ -1796,34 +2735,91 @@
         }
 
         // --- EVENT ---
-        $("kelasExcel").addEventListener("change", function() {
-            $("selectedClass").innerHTML = this.value ? `<strong>${escapeHtml(this.value)}</strong>` :
-                "Belum memilih kelas.";
+        function resetPreviewData() {
             previewData = [];
             uploadData = [];
             duplicateData = [];
             tidakDiExcel = [];
             excelTidakCocok = [];
             dataGanda = [];
+            dataPerluTinjau = [];
+            dataNilaiTidakValid = [];
             dataFuzzy = [];
+            activeMapelColumns = [];
+            usedExcelRowIds = new Set();
+            reservedExcelRowIds = new Set();
+            manuallySelectedExcelRowIds = new Set();
             currentPage = 1;
             renderPreview();
             renderSelisih();
+            renderMapelDetection();
             $("btnUpload").disabled = true;
             $("btnUpload").textContent = "Upload ke Supabase";
+        }
+
+        $("kelasExcel").addEventListener("change", async function() {
+            $("selectedClass").innerHTML = this.value ? `<strong>${escapeHtml(this.value)}</strong>` :
+                "Belum memilih kelas.";
+            resetPreviewData();
+            updateMapelSelectionThreshold(true);
+            renderMapelColumnList();
+            renderMapelDetection();
+            await refreshDetectedMapelExistingStatus();
             updatePreviewButton();
         });
 
-        $("btnPreview").onclick = previewExcel;
+        $("btnPreview").onclick = async () => {
+            try {
+                await previewExcel();
+            } catch (e) {
+                console.error(e);
+                setStatus("Preview gagal: " + escapeHtml(e.message), "error");
+            }
+        };
         $("btnUpload").onclick = uploadDataToSupabase;
 
         $("btnRefresh").onclick = async () => {
-            await loadKelas();
             await loadSupabaseData();
+            await loadKelas();
+            const semesterSetting = await syncImportSemesterSetting();
+            updateMapelSelectionThreshold(true);
+            renderMapelColumnList();
+            await refreshDetectedMapelExistingStatus();
+            updatePreviewButton();
+            if (semesterSetting.error) {
+                setStatus(
+                    `Tidak dapat memuat semester default admin: ${escapeHtml(semesterSetting.error.message || semesterSetting.error)}`,
+                    "error"
+                );
+            } else if (semesterSetting.changed) {
+                setStatus("Semester default admin berubah. Preview sebelumnya dibatalkan; silakan preview ulang.", "success");
+            }
+        };
+
+        $("colNama").onchange = () => {
+            resetPreviewData();
             updatePreviewButton();
         };
 
-        $("colNama").onchange = updatePreviewButton;
+        $("mapelColumnList").addEventListener("change", event => {
+            const input = event.target.closest("[data-mapel-column]");
+            const column = detectedMapelColumns.find(item =>
+                item.index === Number(input?.dataset.mapelColumn)
+            );
+            if (column && !column.alreadyInDatabase) column.selected = input.checked;
+            resetPreviewData();
+            updatePreviewButton();
+        });
+
+        $("colBagian").onchange = () => {
+            resetPreviewData();
+            updatePreviewButton();
+        };
+
+        $("colHimpunan").onchange = () => {
+            resetPreviewData();
+            updatePreviewButton();
+        };
 
         // Saat kolom nilai berubah, update mata pelajaran
         $("colNilai").onchange = function() {
@@ -1835,19 +2831,46 @@
                 $("mapelHint").textContent = `✅ Diambil dari header kolom nilai: "${v}"`;
                 $("mapelHint").style.color = "#15803d";
             }
+            resetPreviewData();
+            updatePreviewButton();
         };
 
+        $("mataPelajaran").addEventListener("change", resetPreviewData);
+        $("tahunAjaran").addEventListener("change", async () => {
+            resetPreviewData();
+            const semesterSetting = await syncImportSemesterSetting();
+            if (!semesterSetting.error) await refreshDetectedMapelExistingStatus();
+            updatePreviewButton();
+        });
+
         function updatePreviewButton() {
-            $("btnPreview").disabled = !clean($("kelasExcel").value) || excelRows.length < 2;
+            const mapelCheckPending = getEligibleMapelColumns().length > 0 && !mapelExistingCheckReady;
+            const noSelectedMapel = detectedMapelColumns.length > 0 &&
+                mapelExistingCheckReady && getSelectedMapelColumns().length === 0;
+            $("btnPreview").disabled = !importSemesterReady || mapelCheckPending ||
+                noSelectedMapel || !clean($("kelasExcel").value) || excelRows.length < 2;
         }
 
         // --- INIT ---
         async function init() {
             setStatus("Menyiapkan halaman...", "loading");
-            await Promise.all([loadKelas(), loadSupabaseData()]);
+            const [, semesterSetting] = await Promise.all([
+                loadSupabaseData(),
+                syncImportSemesterSetting()
+            ]);
+            await loadKelas();
+            updateMapelSelectionThreshold(true);
+            renderMapelColumnList();
+            if (detectedMapelColumns.length) await refreshDetectedMapelExistingStatus();
             updatePreviewButton();
             renderPreview();
             renderSelisih();
+            if (semesterSetting.error) {
+                setStatus(
+                    `Tidak dapat memuat semester default admin. Preview dan upload dinonaktifkan: ${escapeHtml(semesterSetting.error.message || semesterSetting.error)}`,
+                    "error"
+                );
+            }
         }
 
         init();

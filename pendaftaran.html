@@ -2007,7 +2007,6 @@ filterKelas.add(new Option('Semua Kelas', ''));
 
 kelasOrder.forEach(k => { 
   Kelas.add(new Option(k, k)); 
-  filterKelas.add(new Option(k, k)); 
 });
 
 loadUnitNdalemFromDB();
@@ -2161,7 +2160,7 @@ function updateStats(data) {
 async function loadData() {
   pageSize = parseInt(perPage.value,10);
   const q = searchInput.value.trim().toLowerCase();
-  const kelas = filterKelas.value;
+  let kelas = filterKelas.value;
   const unit = filterUnit.value;
   const status = filterStatus.value;
 
@@ -2173,6 +2172,29 @@ async function loadData() {
   }
   
   allData = data || [];
+
+  const selectedKelas = kelas;
+  const kelasCounts = new Map();
+  allData.forEach(row => {
+    const namaKelas = String(row.Kelas || '').trim();
+    if (String(row.Status || '').toLowerCase() !== 'aktif' || !namaKelas) return;
+    kelasCounts.set(namaKelas, (kelasCounts.get(namaKelas) || 0) + 1);
+  });
+  filterKelas.innerHTML = '';
+  filterKelas.add(new Option('Semua Kelas', ''));
+  const kelasOrderIndex = new Map(kelasOrder.map((nama, index) => [nama, index]));
+  Array.from(kelasCounts.keys())
+    .sort((a, b) => {
+      const aOrder = kelasOrderIndex.has(a) ? kelasOrderIndex.get(a) : Number.MAX_SAFE_INTEGER;
+      const bOrder = kelasOrderIndex.has(b) ? kelasOrderIndex.get(b) : Number.MAX_SAFE_INTEGER;
+      return aOrder - bOrder ||
+        a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' });
+    })
+    .forEach(nama => filterKelas.add(new Option(nama, nama)));
+  filterKelas.value = Array.from(filterKelas.options).some(option => option.value === selectedKelas)
+    ? selectedKelas
+    : '';
+  kelas = filterKelas.value;
   
   let rows = [...allData];
 
