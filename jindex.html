@@ -2335,9 +2335,12 @@ button:active {
   width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch; /* smooth di Android/iOS */
+  overscroll-behavior-x: contain;
 }
 
-
+.nilai-chart-scroll-hint {
+  display: none;
+}
 
 .nilai-chart-scroll-inner canvas {
   width: 100%;
@@ -2348,7 +2351,19 @@ button:active {
 /* Responsive untuk layar kecil */
 @media (max-width: 600px) {
   .nilai-chart-scroll-inner {
-    min-width: 400px; /* lebih panjang biar ada scrollbar horizontal */
+    min-width: 720px;
+  }
+
+  .nilai-chart-scroll-inner canvas {
+    min-width: 720px;
+  }
+
+  .nilai-chart-scroll-hint {
+    display: block;
+    margin: 6px 2px 0;
+    color: #64748b;
+    font-size: 0.75rem;
+    text-align: center;
   }
 
   .nilai-graph-tabs {
@@ -6547,6 +6562,7 @@ and (max-width:1024px){
           <canvas id="nilai-chart"></canvas>
         </div>
       </div>
+      <div class="nilai-chart-scroll-hint">Geser grafik ke samping untuk membaca label lengkap.</div>
     </div>
   </div> <!-- ✅ tutup nilai-tab-grafik -->
 
@@ -11822,7 +11838,10 @@ async function renderNilaiChart(mode = 'kelas') {
           datalabels: {
             anchor: 'end',
             align: 'end',
-            offset: -35,
+            offset: context => {
+              if (mode !== 'individu') return -35;
+              return Number(context.raw ?? 0) <= 1.5 ? 8 : -35;
+            },
             clamp: true,
             color: '#174ea6',
             backgroundColor: 'rgba(255, 255, 255, 0.96)',
@@ -11850,6 +11869,9 @@ async function renderNilaiChart(mode = 'kelas') {
             border: { display: false }
           },
           y: {
+            afterFit: scale => {
+              if (mode === 'individu') scale.width = Math.max(scale.width, 250);
+            },
             ticks: {
               autoSkip: false,
               color: '#334155',
@@ -11862,6 +11884,8 @@ async function renderNilaiChart(mode = 'kelas') {
         }
       }
     });
+    const scrollWrapper = canvas.closest('.nilai-chart-scroll-wrapper');
+    if (scrollWrapper) scrollWrapper.scrollLeft = 0;
 
   } catch (err) {
     console.error("renderNilaiChart error:", err);
