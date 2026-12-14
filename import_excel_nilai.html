@@ -513,7 +513,7 @@
             <div id="mapelColumnsGroup" class="hidden" style="margin:12px 0;">
                 <label>Kolom Mata Pelajaran yang Akan Diproses</label>
                 <div id="mapelColumnList" class="form-grid"></div>
-                <div class="hint">Mapel di bawah 50% tidak ditampilkan. Mapel yang memenuhi batas otomatis dipilih; jika sudah ada pada semester dan tahun ajaran ini, mapel tampil abu-abu, tercentang, dan dilewati.</div>
+                <div class="hint">Hanya mapel yang memiliki nilai untuk 100% santri aktif kelas yang ditampilkan. Mapel yang memenuhi batas otomatis dipilih; jika sudah ada pada semester dan tahun ajaran ini, mapel tampil abu-abu, tercentang, dan dilewati.</div>
             </div>
             <div class="hint">Nilai pada sel merge Bagian atau HP diterapkan ke seluruh baris dalam rentang.</div>
 
@@ -554,7 +554,7 @@
             <div class="info">
                 <strong>Alur:</strong><br>
                 1. Pilih kelas dari database.<br>
-                2. Pilih Excel - hanya mapel dengan nilai angka minimal 50% dari santri aktif kelas yang ditampilkan.<br>
+                2. Pilih Excel - hanya mapel dengan nilai angka untuk 100% santri aktif kelas yang ditampilkan.<br>
                 3. Sistem mengambil santri aktif untuk kelas tersebut.<br>
                 4. Nama Excel dicocokkan dengan Nama_Lengkap; kolom Bagian dan HP (Himpunan) juga dicocokkan bila tersedia.<br>
                 5. Sel Bagian atau HP yang digabung (merge) dibaca untuk seluruh baris dalam rentang tersebut.<br>
@@ -1126,13 +1126,46 @@
 
         function updateMapelSelectionThreshold(resetSelection = false) {
             const activeCount = kelasAktifCount();
-            const threshold = activeCount > 0 ? Math.ceil(activeCount * 0.5) : null;
+            const threshold = activeCount > 0 ? activeCount : null;
             for (const column of detectedMapelColumns) {
                 if (resetSelection) {
                     column.selected = threshold !== null && column.excelCount >= threshold;
                 }
             }
             return threshold;
+        }
+
+        function refreshDetectedMapelCoverage(resetSelection = false) {
+            const selectedClass = kelasKey($("kelasExcel").value);
+            const santriKelas = santriAktif.filter(s => kelasKey(s.kelas) === selectedClass);
+            const colNama = parseInt($("colNama").value);
+            const colBagian = parseInt($("colBagian").value);
+            const colHimpunan = parseInt($("colHimpunan").value);
+            const hasBagian = Number.isInteger(colBagian) && colBagian >= 0;
+            const hasHimpunan = Number.isInteger(colHimpunan) && colHimpunan >= 0;
+
+            if (!santriKelas.length || !Number.isInteger(colNama) || colNama < 0) return;
+
+            for (const column of detectedMapelColumns) {
+                const coveredStambuks = new Set();
+                for (const excelRow of excelRows.slice(1)) {
+                    if (parseNilai(excelRow[column.index]) === null) continue;
+
+                    const namaExcel = namaKey(clean(excelRow[colNama]));
+                    const bagianExcel = hasBagian ? bagianKey(clean(excelRow[colBagian])) : "";
+                    const himpunanExcel = hasHimpunan ? himpunanKey(clean(excelRow[colHimpunan])) : "";
+
+                    for (const santri of santriKelas) {
+                        if (namaExcel !== namaKey(santri.nama_lengkap)) continue;
+                        if (hasBagian && bagianExcel !== bagianKey(santri.bagian)) continue;
+                        if (hasHimpunan && himpunanExcel !== himpunanKey(santri.himpunan)) continue;
+                        if (clean(santri.stambuk)) coveredStambuks.add(clean(santri.stambuk));
+                    }
+                }
+                column.excelCount = coveredStambuks.size;
+            }
+
+            updateMapelSelectionThreshold(resetSelection);
         }
 
         function getEligibleMapelColumns() {
@@ -1149,7 +1182,7 @@
                 $("mapelColumnList").innerHTML = `<div class="hint">${
                     threshold === null
                         ? "Pilih kelas untuk menampilkan mapel yang memenuhi batas nilai."
-                        : "Tidak ada mapel dengan nilai angka minimal 50% dari santri aktif kelas."
+                        : "Tidak ada mapel dengan nilai angka untuk 100% santri aktif kelas."
                 }</div>`;
                 return;
             }
@@ -1547,6 +1580,9 @@
                 $("mapelHint").textContent = `${detectedMapelColumns.length} kolom mapel terdeteksi; pemilihan otomatis mengikuti jumlah santri aktif.`;
                 $("mapelHint").style.color = "#15803d";
             }
+            refreshDetectedMapelCoverage(true);
+            renderMapelColumnList();
+            renderMapelDetection();
         }
 
         // --- PREVIEW ---
@@ -2054,7 +2090,7 @@
                 const status = column.alreadyInDatabase
                     ? "Sudah masuk untuk kelas ini; dilewati otomatis"
                     : threshold === null || column.excelCount < threshold
-                        ? "Belum ujian; nilai belum mencapai batas 50%"
+                    ? "Belum ujian; nilai belum tersedia untuk 100% santri aktif"
                         : pending
                             ? "Belum masuk; siap diimpor"
                             : "Belum ada nilai cocok untuk diimpor";
@@ -2761,6 +2797,7 @@
             $("selectedClass").innerHTML = this.value ? `<strong>${escapeHtml(this.value)}</strong>` :
                 "Belum memilih kelas.";
             resetPreviewData();
+            refreshDetectedMapelCoverage(true);
             updateMapelSelectionThreshold(true);
             renderMapelColumnList();
             renderMapelDetection();
@@ -2798,6 +2835,9 @@
 
         $("colNama").onchange = () => {
             resetPreviewData();
+            refreshDetectedMapelCoverage(true);
+            renderMapelColumnList();
+            renderMapelDetection();
             updatePreviewButton();
         };
 
@@ -2813,11 +2853,17 @@
 
         $("colBagian").onchange = () => {
             resetPreviewData();
+            refreshDetectedMapelCoverage(true);
+            renderMapelColumnList();
+            renderMapelDetection();
             updatePreviewButton();
         };
 
         $("colHimpunan").onchange = () => {
             resetPreviewData();
+            refreshDetectedMapelCoverage(true);
+            renderMapelColumnList();
+            renderMapelDetection();
             updatePreviewButton();
         };
 
