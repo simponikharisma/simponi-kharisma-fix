@@ -6444,6 +6444,9 @@ and (max-width:1024px){
     <button class="admin-only modern-tool-btn btn-primary" type="button" onclick="window.location.href='import_excel_nilai.html'">
       📥 Import Excel Nilai
     </button>
+    <button class="admin-only modern-tool-btn btn-outline" type="button" onclick="openNilaiClassMaxSettings()">
+      ⚙️ Batas Maksimum Nilai
+    </button>
   </div>
 
   <!-- Tab utama -->
@@ -6487,7 +6490,7 @@ and (max-width:1024px){
         </select>
       </div>
       <div class="nilai-filter-group nilai-sort-group">
-  <label>Urutan Rata-rata: <span class="nilai-keterangan">max 100 : 10</span></label>
+        <label>Urutan Rata-rata: <span id="nilaiSortScaleLabel" class="nilai-keterangan">Skala 100 : 10</span></label>
 
   <div class="nilai-sort-options">
     <label class="nilai-sort-option">
@@ -6535,7 +6538,7 @@ and (max-width:1024px){
         </select>
       </div>
       <div class="nilai-filter-group nilai-sort-group">
-        <label>Urutan Rata-rata: <span class="nilai-keterangan">max 100 : 10</span></label>
+        <label>Urutan Rata-rata: <span id="nilaiGraphScaleLabel" class="nilai-keterangan">Skala 100 : 10</span></label>
 
         <div class="nilai-sort-options">
           <label class="nilai-sort-option">
@@ -6680,7 +6683,7 @@ and (max-width:1024px){
 
   <div class="admin-tools" style="margin-bottom:16px;">
     <button class="admin-only modern-tool-btn btn-primary" type="button" onclick="window.location.href='import_excel_pondok.html'">
-      ?? Import / Update Excel
+      📥 Import / Update Excel
     </button>
   </div>
 
@@ -7123,6 +7126,36 @@ and (max-width:1024px){
     <div style="display:flex;gap:10px;justify-content:flex-end;">
       <button class="crud-btn-cancel" onclick="closeKhidmahSettings()">Tutup</button>
       <button class="crud-btn-save" onclick="applyKhidmahRefDate()">✔️ Terapkan</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalNilaiClassMaxSettings" class="crud-modal" style="z-index:10006;">
+  <div class="crud-modal-content" style="max-width:760px;">
+    <span class="crud-close" onclick="closeNilaiClassMaxSettings()">&times;</span>
+    <h3 style="margin-bottom:12px;">⚙️ Batas Maksimum Nilai per Kelas</h3>
+    <p style="color:#64748b;font-size:0.9rem;margin-bottom:16px;">
+      Pilih kelas dari daftar nadhom_kelas dan atur batas khusus (0–100).
+      Kelas yang tidak tercantum memakai batas maksimum 100; hapus aturan untuk mengembalikan batas tersebut.
+    </p>
+    <div style="overflow-x:auto;">
+      <table style="width:100%;border-collapse:collapse;min-width:460px;">
+        <thead>
+          <tr>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid #e2e8f0;">Kelas</th>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid #e2e8f0;">Maksimum Nilai</th>
+            <th style="padding:8px;border-bottom:1px solid #e2e8f0;"></th>
+          </tr>
+        </thead>
+        <tbody id="nilaiKelasMaxRows"></tbody>
+      </table>
+    </div>
+    <button type="button" class="crud-btn-cancel" onclick="addNilaiClassMaxSettingRow()"
+      style="margin-top:12px;max-width:180px;background:#475569;">➕ Tambah Kelas</button>
+    <div id="nilaiKelasMaxStatus" role="status" style="min-height:22px;margin-top:8px;font-size:0.85rem;"></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px;">
+      <button type="button" class="crud-btn-cancel" onclick="closeNilaiClassMaxSettings()">Batal</button>
+      <button id="btnSaveNilaiClassMaxSettings" type="button" class="crud-btn-save" onclick="saveNilaiClassMaxSettings()">💾 Simpan</button>
     </div>
   </div>
 </div>
@@ -10955,11 +10988,235 @@ let nilaiDisplaySettingsChannel = null;
 const nilaiAggregateCache = new Map();
 const NILAI_AGG_CACHE_LIMIT = 6;
 let nilaiInitPromise = null;
+let nilaiClassMaxByKelas = new Map();
+let nilaiClassMaxSettingsLoaded = false;
+let nilaiClassMaxSettingsPromise = null;
+let nilaiClassMaxClassOptions = [];
 
 function batasCacheNilai() {
   nilaiPeriodOptions = null;
   nilaiDropdownDict = {};
   nilaiAggregateCache.clear();
+}
+
+function nilaiClassKey(kelas) {
+  return String(kelas ?? "")
+    .normalize("NFKC")
+    .trim()
+    .replace(/[–—]/g, "-")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+function getNilaiMaxForClass(kelas) {
+  return nilaiClassMaxByKelas.get(nilaiClassKey(kelas)) ?? 100;
+}
+
+function getNilaiComparableAverage(rataRata, kelas) {
+  return Number(rataRata || 0) * 100 / getNilaiMaxForClass(kelas);
+}
+
+function formatNilaiMaxNumber(value) {
+  return Number(value).toLocaleString("id-ID", { maximumFractionDigits: 2 });
+}
+
+function formatNilaiMaxScale(kelas) {
+  const maxNilai = getNilaiMaxForClass(kelas);
+  return `max ${formatNilaiMaxNumber(maxNilai)} : 10`;
+}
+
+function updateNilaiScaleHints() {
+  const selectedClass = document.getElementById("nilaiSearchKelas")?.value;
+  const tableHint = document.getElementById("nilaiSortScaleLabel");
+  if (tableHint) {
+    tableHint.textContent = selectedClass && selectedClass !== "semua"
+      ? formatNilaiMaxScale(selectedClass)
+      : "Skala relatif: maksimum tiap kelas = 10";
+  }
+  const graphHint = document.getElementById("nilaiGraphScaleLabel");
+  if (graphHint) graphHint.textContent = "Skala relatif: maksimum tiap kelas = 10";
+}
+
+function cacheNilaiClassMaxSettings(rows) {
+  nilaiClassMaxByKelas = new Map(
+    (rows || []).map(row => [nilaiClassKey(row.kelas), Number(row.max_nilai)])
+  );
+  nilaiClassMaxSettingsLoaded = true;
+  nilaiClassMaxSettingsPromise = null;
+  updateNilaiScaleHints();
+}
+
+async function loadNilaiClassMaxSettings() {
+  if (nilaiClassMaxSettingsLoaded) return;
+  if (!nilaiClassMaxSettingsPromise) {
+    nilaiClassMaxSettingsPromise = (async () => {
+      const { data, error } = await supabaseClient
+        .from("nilai_kelas_max_settings")
+        .select("kelas, max_nilai");
+      if (error) {
+        throw new Error(`Gagal memuat batas nilai per kelas: ${error.message}`);
+      }
+
+      const rows = data || [];
+      for (const row of rows) {
+        const maxNilai = Number(row.max_nilai);
+        if (!nilaiClassKey(row.kelas) || !Number.isFinite(maxNilai) || maxNilai < 0 || maxNilai > 100) {
+          throw new Error(`Aturan batas nilai tidak valid untuk kelas "${row.kelas}".`);
+        }
+      }
+      cacheNilaiClassMaxSettings(rows);
+    })();
+  }
+
+  try {
+    await nilaiClassMaxSettingsPromise;
+  } catch (error) {
+    nilaiClassMaxSettingsPromise = null;
+    throw error;
+  }
+}
+
+function renderNilaiClassMaxSettingRows(rows) {
+  const tbody = document.getElementById("nilaiKelasMaxRows");
+  tbody.innerHTML = rows.map(row => `
+    <tr>
+      <td style="padding:6px;">
+        <select data-nilai-max-class aria-label="Nama kelas"
+          style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;">
+          <option value="">Pilih kelas</option>
+          ${nilaiClassMaxClassOptions.map(option =>
+            `<option value="${escapeHtml(option)}" ${nilaiClassKey(option) === nilaiClassKey(row.kelas) ? "selected" : ""}>${escapeHtml(option)}</option>`
+          ).join("")}
+          ${row.kelas && !nilaiClassMaxClassOptions.some(option => nilaiClassKey(option) === nilaiClassKey(row.kelas))
+            ? `<option value="${escapeHtml(row.kelas)}" selected>${escapeHtml(row.kelas)} (tidak ada di nadhom_kelas)</option>`
+            : ""}
+        </select>
+      </td>
+      <td style="padding:6px;">
+        <input data-nilai-max-score type="number" min="0" max="100" step="any"
+          value="${row.max_nilai ?? ""}" aria-label="Maksimum nilai"
+          style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;">
+      </td>
+      <td style="padding:6px;text-align:center;">
+        <button type="button" class="crud-btn-cancel" onclick="this.closest('tr').remove()"
+          aria-label="Hapus aturan kelas" style="padding:8px 12px;">Hapus</button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+function readNilaiClassMaxSettingRows() {
+  return Array.from(document.querySelectorAll("#nilaiKelasMaxRows tr")).map(row => {
+    const rawScore = row.querySelector("[data-nilai-max-score]").value.trim();
+    return {
+      kelas: row.querySelector("[data-nilai-max-class]").value.trim().replace(/\s+/g, " "),
+      max_nilai: rawScore ? Number(rawScore) : null
+    };
+  });
+}
+
+function setNilaiClassMaxSettingStatus(message, isError = false) {
+  const status = document.getElementById("nilaiKelasMaxStatus");
+  status.textContent = message;
+  status.style.color = isError ? "#b91c1c" : "#15803d";
+}
+
+async function openNilaiClassMaxSettings() {
+  if (localStorage.getItem("userRole") !== "admin") {
+    showToast("Hanya admin yang dapat mengubah batas nilai.", "error");
+    return;
+  }
+
+  const modal = document.getElementById("modalNilaiClassMaxSettings");
+  const saveButton = document.getElementById("btnSaveNilaiClassMaxSettings");
+  modal.style.display = "block";
+  saveButton.disabled = true;
+  setNilaiClassMaxSettingStatus("Memuat aturan batas nilai...");
+  renderNilaiClassMaxSettingRows([]);
+
+  try {
+    const [settingsResult, classResult] = await Promise.all([
+      supabaseClient
+        .from("nilai_kelas_max_settings")
+        .select("kelas, max_nilai")
+        .order("kelas", { ascending: true }),
+      supabaseClient
+        .from("nadhom_kelas")
+        .select("nama_kelas")
+        .order("id", { ascending: true })
+    ]);
+    if (settingsResult.error) throw settingsResult.error;
+    if (classResult.error) throw classResult.error;
+    nilaiClassMaxClassOptions = Array.from(new Set(
+      (classResult.data || [])
+        .map(row => String(row.nama_kelas || "").trim())
+        .filter(Boolean)
+    ));
+    cacheNilaiClassMaxSettings(settingsResult.data || []);
+    renderNilaiClassMaxSettingRows(settingsResult.data || []);
+    if (!nilaiClassMaxClassOptions.length) {
+      saveButton.disabled = true;
+      setNilaiClassMaxSettingStatus("Tidak ada kelas di tabel nadhom_kelas.", true);
+      return;
+    }
+    setNilaiClassMaxSettingStatus("Perubahan berlaku untuk nilai yang diinput setelah disimpan.");
+    saveButton.disabled = false;
+  } catch (error) {
+    console.error("Gagal memuat batas nilai per kelas:", error);
+    setNilaiClassMaxSettingStatus(`Gagal memuat aturan: ${error.message}`, true);
+  }
+}
+
+function closeNilaiClassMaxSettings() {
+  document.getElementById("modalNilaiClassMaxSettings").style.display = "none";
+}
+
+function addNilaiClassMaxSettingRow() {
+  const rows = readNilaiClassMaxSettingRows();
+  rows.push({ kelas: "", max_nilai: 100 });
+  renderNilaiClassMaxSettingRows(rows);
+  document.querySelector("#nilaiKelasMaxRows tr:last-child [data-nilai-max-class]")?.focus();
+}
+
+async function saveNilaiClassMaxSettings() {
+  if (localStorage.getItem("userRole") !== "admin") {
+    showToast("Hanya admin yang dapat mengubah batas nilai.", "error");
+    return;
+  }
+
+  const settings = readNilaiClassMaxSettingRows();
+  const normalizedClasses = settings.map(row => nilaiClassKey(row.kelas));
+  if (settings.some(row => !row.kelas || !Number.isFinite(row.max_nilai) ||
+      row.max_nilai < 0 || row.max_nilai > 100)) {
+    setNilaiClassMaxSettingStatus("Isi nama kelas dan batas nilai 0–100 pada setiap baris.", true);
+    return;
+  }
+  if (new Set(normalizedClasses).size !== normalizedClasses.length) {
+    setNilaiClassMaxSettingStatus("Setiap nama kelas hanya boleh muncul satu kali.", true);
+    return;
+  }
+
+  const saveButton = document.getElementById("btnSaveNilaiClassMaxSettings");
+  saveButton.disabled = true;
+  setNilaiClassMaxSettingStatus("Menyimpan aturan batas nilai...");
+  try {
+    const { error } = await supabaseClient.rpc("replace_nilai_kelas_max_settings", {
+      p_settings: settings
+    });
+    if (error) throw error;
+    cacheNilaiClassMaxSettings(settings);
+    setNilaiClassMaxSettingStatus("Pengaturan batas nilai berhasil disimpan.");
+    showToast("Pengaturan batas nilai berhasil disimpan.");
+    closeNilaiClassMaxSettings();
+    batasCacheNilai();
+    await loadNilaiData(1);
+    renderActiveNilaiChartIfVisible();
+  } catch (error) {
+    console.error("Gagal menyimpan batas nilai per kelas:", error);
+    setNilaiClassMaxSettingStatus(`Gagal menyimpan aturan: ${error.message}`, true);
+  } finally {
+    saveButton.disabled = false;
+  }
 }
 
 // Detail hanya diminta untuk santri yang sedang ditampilkan atau diekspor.
@@ -11213,6 +11470,7 @@ async function loadNilaiData(page = 1) {
   showLoading(true);
   try {
     await loadNilaiDisplaySettings();
+    await loadNilaiClassMaxSettings();
     // ambil filter dari UI
     const keyword   = (document.getElementById('nilaiSearchNama')?.value || '').trim();
     const kelas     = document.getElementById('nilaiSearchKelas')?.value || 'semua';
@@ -11252,7 +11510,7 @@ async function loadNilaiData(page = 1) {
     (rpcData || []).forEach(r => {
       const key = normStambuk(r.stambuk);
       nilaiDict[key] = {
-        Rerata: Number(r.rata_rata || 0),
+        Rerata: getNilaiComparableAverage(r.rata_rata, r.kelas),
         Jumlah: Number(r.total_nilai || 0),
         NilaiList: [] // detail diisi nanti
       };
@@ -11278,7 +11536,7 @@ async function loadNilaiData(page = 1) {
           Bagian: s.Bagian || r.bagian || '-',
           Unit_Ndalem: s.Unit_Ndalem || r.unit_ndalem || '-',
           Jumlah: Number(r.total_nilai || 0),
-          Rerata: Number(r.rata_rata || 0),
+          Rerata: getNilaiComparableAverage(r.rata_rata, s.Kelas || r.kelas),
           NilaiList: []
         };
       })
@@ -11297,16 +11555,8 @@ async function loadNilaiData(page = 1) {
           : a.Rerata - b.Rerata;
       }
 
-      // TOP = jumlah desc, nama asc
-      // BOTTOM = kebalikan TOP = jumlah asc, nama desc
-      if (a.Jumlah !== b.Jumlah) {
-        return nilaiSortMode === "top"
-          ? b.Jumlah - a.Jumlah
-          : a.Jumlah - b.Jumlah;
-      }
-
       const namaCompare = (a.Nama_Lengkap || "").localeCompare(b.Nama_Lengkap || "");
-      return nilaiSortMode === "top" ? namaCompare : -namaCompare;
+      return namaCompare;
     });
 
     // 🔹 pagination
@@ -11347,6 +11597,7 @@ async function loadNilaiData(page = 1) {
     });
 
     // 🔹 render tabel
+    updateNilaiScaleHints();
     renderNilaiTable(pageSantri, nilaiDict, page, totalPages);
 
     // 🔹 simpan untuk export
@@ -11364,10 +11615,8 @@ async function loadNilaiData(page = 1) {
 }
 
 
-// Nilai disimpan 0–100 di database. Baris per mapel dan Jumlah ditampilkan apa
-// adanya (bilangan bulat, max per mapel 100); hanya RATA-RATA yang dikonversi ke
-// skala rapor 0–10 — itu yang ditandai "max 100 : 10". Data internal, sorting,
-// grafik rata-rata, dan form input tetap memakai angka aslinya.
+// Nilai per mapel tetap pada skala database; rata-rata dinormalisasi terhadap
+// batas kelasnya masing-masing lalu ditampilkan pada skala rapor 0–10.
 // Ambang merah 40 = 4,0 pada skala 10.
 const PEMBAGI_SKALA_NILAI = 10;
 
@@ -11404,17 +11653,13 @@ function renderNilaiTable(santriList = [], nilaiDictLocal = {}, page = 1, totalP
 
   const students = Array.from(grouped.values());
 
-  // 🔹 Ikuti urutan filter rata-rata.
-  // TOP: terbesar -> terkecil; BOTTOM: terkecil -> terbesar.
+  // 🔹 Ikuti urutan filter rata-rata relatif terhadap batas kelas.
   students.sort((a, b) => {
     if (a.Rerata !== b.Rerata) {
       return nilaiSortMode === "top" ? b.Rerata - a.Rerata : a.Rerata - b.Rerata;
     }
-    if (a.Jumlah !== b.Jumlah) {
-      return nilaiSortMode === "top" ? b.Jumlah - a.Jumlah : a.Jumlah - b.Jumlah;
-    }
     const namaCompare = (a.Nama_Lengkap || '').localeCompare(b.Nama_Lengkap || '');
-    return nilaiSortMode === "top" ? namaCompare : -namaCompare;
+    return namaCompare;
   });
 
   // render kartu
@@ -11509,7 +11754,7 @@ if (semFilter === "semua") {
       <span>
         <span class="nilai-total">Jumlah: ${Math.round(s.Jumlah || 0)}</span>
         <span class="nilai-separator">|</span>
-        <span class="nilai-total">Rata-rata: ${tampilNilai(s.Rerata, 2)}<span class="nilai-keterangan">max 100 : 10</span></span>
+        <span class="nilai-total">Rata-rata: ${tampilNilai(s.Rerata, 2)}<span class="nilai-keterangan">${formatNilaiMaxScale(s.Kelas)}</span></span>
       </span>
     </div>
 
@@ -11697,6 +11942,7 @@ async function renderNilaiChart(mode = 'kelas') {
 
   showLoading(true);
   try {
+    await loadNilaiClassMaxSettings();
     // ===============================
     // 🔹 QUERY VIEW + FILTER DROPDOWN
     // ===============================
@@ -11712,25 +11958,31 @@ async function renderNilaiChart(mode = 'kelas') {
 
     let labels = [];
     let values = [];
+    let pointMaxValues = [];
 
     // ===============================
     // 👤 MODE INDIVIDU
     // ===============================
     if (mode === 'individu') {
-      // RPC mengirim rata-rata desc (nama asc); dibalik untuk mode Terendah,
-      // persis seperti kebalikan urutan pada tab Tabel.
-      const terurut = nilaiGrafikUrut === "top"
-        ? eligibleData
-        : [...eligibleData].reverse();
+      // Urutan individu mengikuti rata-rata relatif terhadap maksimum kelas.
+      const terurut = [...eligibleData].sort((a, b) => {
+        const averageDifference =
+          getNilaiComparableAverage(b.rata_rata, b.kelas) -
+          getNilaiComparableAverage(a.rata_rata, a.kelas);
+        return averageDifference || String(a.nama_lengkap || "").localeCompare(String(b.nama_lengkap || ""));
+      });
+      if (nilaiGrafikUrut !== "top") terurut.reverse();
 
       const arr = terurut.slice(0, 20).map((d, i) => ({
         nama: d.nama_lengkap,
         kelas: d.kelas || '-',
         unit: d.unit_ndalem || '-',
-        avg: Number(d.rata_rata || 0),
+        avg: getNilaiComparableAverage(d.rata_rata, d.kelas),
+        maxNilai: getNilaiMaxForClass(d.kelas),
         idx: i + 1
       }));
 
+      pointMaxValues = arr.map(d => d.maxNilai);
       labels = arr.map(d => [
         `${d.idx}. ${d.nama}`,
         `${d.kelas} - ${d.unit}`
@@ -11747,15 +11999,20 @@ async function renderNilaiChart(mode = 'kelas') {
         const k = d.kelas || '-';
         if (!map.has(k)) map.set(k, { sum: 0, count: 0 });
         const o = map.get(k);
-        o.sum += Number(d.rata_rata || 0);
+        o.sum += getNilaiComparableAverage(d.rata_rata, d.kelas);
         o.count++;
       });
 
       const arr = Array.from(map.entries())
-        .map(([k, v]) => ({ k, avg: v.count ? v.sum / v.count : 0 }))
+        .map(([k, v]) => ({
+          k,
+          avg: v.count ? v.sum / v.count : 0,
+          maxNilai: getNilaiMaxForClass(k)
+        }))
         .sort((a, b) => (nilaiGrafikUrut === "top" ? b.avg - a.avg : a.avg - b.avg) ||
           String(a.k).localeCompare(String(b.k)));
 
+      pointMaxValues = arr.map(d => d.maxNilai);
       labels = arr.map((d, i) => `${i + 1}. ${d.k}`);
       values = arr.map(d => Number((d.avg / PEMBAGI_SKALA_NILAI).toFixed(2)));
     }
@@ -11769,7 +12026,7 @@ async function renderNilaiChart(mode = 'kelas') {
         const u = d.unit_ndalem || '-';
         if (!map.has(u)) map.set(u, { sum: 0, count: 0 });
         const o = map.get(u);
-        o.sum += Number(d.rata_rata || 0);
+        o.sum += getNilaiComparableAverage(d.rata_rata, d.kelas);
         o.count++;
       });
 
@@ -11790,7 +12047,7 @@ async function renderNilaiChart(mode = 'kelas') {
       data: {
         labels,
         datasets: [{
-          label: 'Rata-rata Nilai (skala 10)',
+          label: 'Rata-rata Relatif terhadap Maksimum Kelas (skala 10)',
           data: values,
           backgroundColor: context => {
             const chart = context.chart;
@@ -11838,7 +12095,13 @@ async function renderNilaiChart(mode = 'kelas') {
             cornerRadius: 10,
             displayColors: false,
             callbacks: {
-              label: context => `Rata-rata: ${Number(context.raw ?? 0).toFixed(2)} / 10`
+              label: context => {
+                const maxNilai = pointMaxValues[context.dataIndex];
+                  const batas = Number.isFinite(maxNilai)
+                    ? ` (maks. kelas ${formatNilaiMaxNumber(maxNilai)} dinilai dari 10)`
+                    : " (tiap santri dibandingkan dengan maksimum kelasnya)";
+                  return `Rata-rata relatif: ${Number(context.raw ?? 0).toFixed(2)} / 10${batas}`;
+              }
             }
           },
           datalabels: {
@@ -13582,6 +13845,7 @@ const nilaiCSS = `
 
 // ================= BUILD CONTENT (dipakai HTML & PDF) =================
 async function buildNilaiExportContent(ext = "html") {
+  await loadNilaiClassMaxSettings();
   const today = new Date();
   const grafikTab = document.querySelector(".nilai-tab[data-nilai-tab='grafik']");
   const isGrafik = grafikTab && grafikTab.classList.contains("active");
@@ -13678,7 +13942,7 @@ async function buildNilaiExportContent(ext = "html") {
           Bagian: s.Bagian || r?.bagian || "-",
           Unit_Ndalem: s.Unit_Ndalem || r?.unit_ndalem || "-",
           Jumlah: Number(r?.total_nilai || 0),
-          Rerata: Number(r?.rata_rata || 0)
+          Rerata: getNilaiComparableAverage(r?.rata_rata, s.Kelas || r?.kelas)
         };
       });
 
@@ -13695,7 +13959,7 @@ async function buildNilaiExportContent(ext = "html") {
         Bagian: r.bagian || "-",
         Unit_Ndalem: r.unit_ndalem || "-",
         Jumlah: Number(r.total_nilai || 0),
-        Rerata: Number(r.rata_rata || 0)
+        Rerata: getNilaiComparableAverage(r.rata_rata, r.kelas)
       };
 
       if (
@@ -13714,17 +13978,8 @@ async function buildNilaiExportContent(ext = "html") {
           : a.Rerata - b.Rerata;
       }
 
-      // Download mengikuti urutan tabel:
-      // TOP = jumlah desc, nama asc
-      // BOTTOM = kebalikan TOP = jumlah asc, nama desc
-      if (a.Jumlah !== b.Jumlah) {
-        return nilaiSortMode === "top"
-          ? b.Jumlah - a.Jumlah
-          : a.Jumlah - b.Jumlah;
-      }
-
       const namaCompare = (a.Nama_Lengkap || "").localeCompare(b.Nama_Lengkap || "");
-      return nilaiSortMode === "top" ? namaCompare : -namaCompare;
+      return namaCompare;
     });
 
     const detailsDict = await fetchNilaiForStambuksBatched(exportStudents.map(s => normStambuk(s.Stambuk)).filter(Boolean));
@@ -13734,7 +13989,7 @@ async function buildNilaiExportContent(ext = "html") {
       let rowsHtml="";
       const addRows=(arr,title=null)=>{ if(title && arr.length) rowsHtml += `<tr class="tr-semester-divider"><td colspan="3">${title}</td></tr>`; let no=1; arr.forEach(n=>{const v=Number(n.nilai||0); rowsHtml += `<tr><td>${no++}</td><td>${escapeHtml(n.mata_pelajaran||n.Mata_Pelajaran||n.mapel||"")}</td><td class="${v<=40?"nilai-rendah":""}" style="text-align:center">${Math.round(v)}</td></tr>`;}); };
       if(semFilter==="semua"){addRows(sem1,"SEMESTER 1");addRows(sem2,"SEMESTER 2");}else addRows(rows);
-      return `<div class="nilai-card"><div class="nilai-card-header">${escapeHtml(s.Nama_Lengkap)}<span>Kelas: ${escapeHtml(s.Kelas)} | Bagian: ${escapeHtml(s.Bagian)} | Unit: ${escapeHtml(s.Unit_Ndalem)}</span><span>Jumlah: ${Math.round(s.Jumlah||0)} | Rata-rata: ${tampilNilai(s.Rerata,2)} (max 100 : 10)</span></div><div class="nilai-card-body"><table class="nilai-subtable"><thead><tr><th>No.</th><th>Mata Pelajaran</th><th>Nilai</th></tr></thead><tbody>${rowsHtml}</tbody></table></div></div>`;
+      return `<div class="nilai-card"><div class="nilai-card-header">${escapeHtml(s.Nama_Lengkap)}<span>Kelas: ${escapeHtml(s.Kelas)} | Bagian: ${escapeHtml(s.Bagian)} | Unit: ${escapeHtml(s.Unit_Ndalem)}</span><span>Jumlah: ${Math.round(s.Jumlah||0)} | Rata-rata: ${tampilNilai(s.Rerata,2)} (${formatNilaiMaxScale(s.Kelas)})</span></div><div class="nilai-card-body"><table class="nilai-subtable"><thead><tr><th>No.</th><th>Mata Pelajaran</th><th>Nilai</th></tr></thead><tbody>${rowsHtml}</tbody></table></div></div>`;
     };
     if (!exportStudents.length) throw new Error("Tidak ada data nilai sesuai filter aktif.");
     bodyContent = exportStudents.map(cardHtml).join("");
@@ -13785,7 +14040,7 @@ hr{border:1px solid #000;margin:20px 0 20px;}
 ${filterInfo ? `<div class="filter-info">${filterInfo}</div>` : ""}
 ${bodyContent}
 <div class="footer">Admin – Simponi Kharisma – ${today.toLocaleDateString("id-ID")} ${today.toLocaleTimeString("id-ID")}</div>
-</body></html>`;
+</bo${"dy"}></html>`;
 
   return { content, filename, judul, filterInfo, isGrafik };
 }

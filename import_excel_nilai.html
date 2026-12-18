@@ -670,7 +670,7 @@
             </div>
 
             <div id="tab-invalid" class="tab-content">
-                <h3>Sel terisi yang bukan angka; sel kosong pada kolom mapel tidak dihitung sebagai nilai invalid.</h3>
+                <h3>Nilai bukan angka atau melebihi batas kelas; sel kosong pada kolom mapel tidak dihitung.</h3>
                 <div class="table-wrapper">
                     <table><thead><tr><th>No</th><th>Bagian</th><th>HP Excel</th><th>Nama Excel</th><th>Mata Pelajaran</th><th>Nilai Excel</th><th>Keterangan</th></tr></thead>
                         <tbody id="invalidBody"></tbody></table>
@@ -735,6 +735,8 @@
             "I-II Ma'had Aly", "III-IV Ma'had Aly", "V-VI Ma'had Aly",
             "I'dadiyah I", "I'dadiyah II", "I'dadiyah III", "Kelas Khusus"
         ];
+        let nilaiMaxByKelas = new Map();
+        let nilaiMaxSettingsReady = false;
         let previewData = [];
         let uploadData = [];
         let duplicateData = [];
@@ -953,6 +955,33 @@
             else if (t.includes(",") && t.includes(".")) t = t.replace(/\./g, "").replace(",", ".");
             const n = Number(t);
             return Number.isFinite(n) ? n : null;
+        }
+
+        function getMaximumNilai(kelas) {
+            return nilaiMaxByKelas.get(kelasKey(kelas)) ?? 100;
+        }
+
+        async function loadNilaiMaxSettings() {
+            const { data, error } = await supabaseClient
+                .from("nilai_kelas_max_settings")
+                .select("kelas, max_nilai");
+            if (error) {
+                throw new Error(
+                    `Pengaturan batas nilai belum dapat dibaca. Jalankan migrasi nilai_kelas_max_settings di Supabase. ${error.message}`
+                );
+            }
+
+            const settings = new Map();
+            for (const row of data || []) {
+                const kelas = kelasKey(row.kelas);
+                const maxNilai = Number(row.max_nilai);
+                if (!kelas || !Number.isFinite(maxNilai) || maxNilai < 0 || maxNilai > 100) {
+                    throw new Error(`Aturan batas nilai tidak valid untuk kelas "${row.kelas}".`);
+                }
+                settings.set(kelas, maxNilai);
+            }
+            nilaiMaxByKelas = settings;
+            nilaiMaxSettingsReady = true;
         }
 
         function getDuplicateKey(stambuk, mapel, semester, tahun) {
@@ -1587,6 +1616,14 @@
 
         // --- PREVIEW ---
         async function previewExcel() {
+            if (!nilaiMaxSettingsReady) {
+                return await showAlert({
+                    icon: '❌',
+                    title: 'Batas Nilai Belum Tersedia',
+                    message: 'Preview dibatalkan karena pengaturan batas maksimum nilai belum dapat dimuat.'
+                });
+            }
+
             const semesterSetting = await syncImportSemesterSetting();
             if (semesterSetting.error) {
                 resetPreviewData();
@@ -1761,6 +1798,23 @@
                             mata_pelajaran: score.mata_pelajaran,
                             nilai_excel: score.nilai_asli,
                             keterangan: "Nilai bukan angka"
+                        });
+                        continue;
+                    }
+                    const maxNilai = getMaximumNilai(siswa.kelas);
+                    if (score.nilai > maxNilai) {
+                        dataNilaiTidakValid.push({
+                            nama_db: siswa.nama_lengkap,
+                            stambuk: siswa.stambuk,
+                            kelas_db: siswa.kelas,
+                            bagian_db: siswa.bagian,
+                            himpunan_db: siswa.himpunan,
+                            nama_excel: row.nama_excel,
+                            bagian_excel: row.bagian_excel,
+                            himpunan_excel: row.himpunan_excel,
+                            mata_pelajaran: score.mata_pelajaran,
+                            nilai_excel: score.nilai_asli,
+                            keterangan: `Maksimum nilai untuk kelas ${siswa.kelas} adalah ${maxNilai}`
                         });
                         continue;
                     }
@@ -2060,7 +2114,7 @@
             let totalData = uploadData.length;
             if (includeFuzzy) totalData += dataFuzzy.length;
 
-            $("btnUpload").disabled = !importSemesterReady || totalData === 0;
+            $("btnUpload").disabled = !importSemesterReady || !nilaiMaxSettingsReady || totalData === 0;
             if (totalData > 0) {
                 $("btnUpload").textContent = `Upload ke Supabase (${totalData} data)`;
             } else {
@@ -2267,7 +2321,7 @@
                  <td>${escapeHtml(x.himpunan_excel || "-")}</td><td>${escapeHtml(x.nama_excel)}</td>
                  <td>${escapeHtml(x.mata_pelajaran || "-")}</td><td>${escapeHtml(x.nilai_excel || "-")}</td>
                  <td>${escapeHtml(x.keterangan)}</td>`,
-                'Tidak ada nilai mapel berisi teks atau bukan angka.',
+                'Tidak ada nilai mapel yang bukan angka atau melewati batas kelas.',
                 7
             );
 
@@ -2342,6 +2396,23 @@
                         mata_pelajaran: score.mata_pelajaran,
                         nilai_excel: score.nilai_asli,
                         keterangan: "Nilai bukan angka"
+                    });
+                    continue;
+                }
+                const maxNilai = getMaximumNilai(entry.kelas_db);
+                if (score.nilai > maxNilai) {
+                    dataNilaiTidakValid.push({
+                        nama_db: entry.nama_db,
+                        stambuk: entry.stambuk,
+                        kelas_db: entry.kelas_db,
+                        bagian_db: entry.bagian_db,
+                        himpunan_db: entry.himpunan_db,
+                        nama_excel: candidate.nama_excel,
+                        bagian_excel: candidate.bagian_excel,
+                        himpunan_excel: candidate.himpunan_excel,
+                        mata_pelajaran: score.mata_pelajaran,
+                        nilai_excel: score.nilai_asli,
+                        keterangan: `Maksimum nilai untuk kelas ${entry.kelas_db} adalah ${maxNilai}`
                     });
                     continue;
                 }
@@ -2580,6 +2651,14 @@
 
         // --- UPLOAD ---
         async function uploadDataToSupabase() {
+            if (!nilaiMaxSettingsReady) {
+                return await showAlert({
+                    icon: '❌',
+                    title: 'Batas Nilai Belum Tersedia',
+                    message: 'Upload dibatalkan karena pengaturan batas maksimum nilai belum dapat dimuat.'
+                });
+            }
+
             const semesterSetting = await syncImportSemesterSetting();
             if (semesterSetting.error) {
                 resetPreviewData();
@@ -2794,8 +2873,9 @@
         }
 
         $("kelasExcel").addEventListener("change", async function() {
-            $("selectedClass").innerHTML = this.value ? `<strong>${escapeHtml(this.value)}</strong>` :
-                "Belum memilih kelas.";
+            $("selectedClass").innerHTML = this.value
+                ? `<strong>${escapeHtml(this.value)}</strong> — batas maksimum ${getMaximumNilai(this.value)}`
+                : "Belum memilih kelas.";
             resetPreviewData();
             refreshDetectedMapelCoverage(true);
             updateMapelSelectionThreshold(true);
@@ -2893,16 +2973,20 @@
             const mapelCheckPending = getEligibleMapelColumns().length > 0 && !mapelExistingCheckReady;
             const noSelectedMapel = detectedMapelColumns.length > 0 &&
                 mapelExistingCheckReady && getSelectedMapelColumns().length === 0;
-            $("btnPreview").disabled = !importSemesterReady || mapelCheckPending ||
+            $("btnPreview").disabled = !importSemesterReady || !nilaiMaxSettingsReady || mapelCheckPending ||
                 noSelectedMapel || !clean($("kelasExcel").value) || excelRows.length < 2;
         }
 
         // --- INIT ---
         async function init() {
             setStatus("Menyiapkan halaman...", "loading");
-            const [, semesterSetting] = await Promise.all([
+            const [, semesterSetting, maxSettingsResult] = await Promise.all([
                 loadSupabaseData(),
-                syncImportSemesterSetting()
+                syncImportSemesterSetting(),
+                loadNilaiMaxSettings().then(
+                    () => ({ error: null }),
+                    error => ({ error })
+                )
             ]);
             await loadKelas();
             updateMapelSelectionThreshold(true);
@@ -2914,6 +2998,11 @@
             if (semesterSetting.error) {
                 setStatus(
                     `Tidak dapat memuat semester default admin. Preview dan upload dinonaktifkan: ${escapeHtml(semesterSetting.error.message || semesterSetting.error)}`,
+                    "error"
+                );
+            } else if (maxSettingsResult.error) {
+                setStatus(
+                    `Tidak dapat memuat batas maksimum nilai. Preview dan upload dinonaktifkan: ${escapeHtml(maxSettingsResult.error.message || maxSettingsResult.error)}`,
                     "error"
                 );
             }
